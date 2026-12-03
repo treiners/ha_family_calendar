@@ -187,13 +187,34 @@ async def test_rewards_are_shared_fixed_and_history_survives_edits(
         )
     )["result"]
     person = state["people"][0]["id"]
-    state = await _apply(ws, init_integration, state, "save_reward", name="30 min TV", stars=5)
+    state = await _apply(
+        ws,
+        init_integration,
+        state,
+        "save_reward",
+        name="30 min TV",
+        stars=5,
+        icon="mdi:television-classic",
+    )
     reward_id = state["rewards"][0]["id"]
+    assert state["rewards"][0]["icon"] == "mdi:television-classic"
     assert await hass.config_entries.async_unload(init_integration.entry_id)
     assert await hass.config_entries.async_setup(init_integration.entry_id)
     assert (await _call(ws, init_integration, "get"))["result"] == state
     stale_revision = state["revision"]
+    state = await _apply(
+        ws,
+        init_integration,
+        state,
+        "save_reward",
+        id=reward_id,
+        name="New book",
+        stars=8,
+        icon="mdi:book-open-page-variant",
+    )
+    assert state["rewards"][0]["icon"] == "mdi:book-open-page-variant"
     state = await _apply(ws, init_integration, state, "save_reward", id=reward_id, name="New book", stars=8)
+    assert state["rewards"][0]["icon"] == "mdi:book-open-page-variant"
     stale = await _call(
         ws,
         init_integration,

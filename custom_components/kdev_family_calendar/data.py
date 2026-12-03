@@ -7,6 +7,7 @@ if TYPE_CHECKING:
     from homeassistant.config_entries import ConfigEntry
 
     from .coordinator import KdevFamilyCalendarDataUpdateCoordinator
+    from .utils.calendar_people_store import KdevFamilyCalendarCalendarPeopleStore
     from .utils.errands_store import KdevFamilyCalendarErrandsStore
 
 type KdevFamilyCalendarConfigEntry = ConfigEntry[KdevFamilyCalendarData]
@@ -18,3 +19,4 @@ class KdevFamilyCalendarData:
 
     coordinator: KdevFamilyCalendarDataUpdateCoordinator
     errands: KdevFamilyCalendarErrandsStore | None
+    calendar_people: KdevFamilyCalendarCalendarPeopleStore | None

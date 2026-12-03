@@ -2,6 +2,7 @@
 
 const CARD_VERSION = "1.0.0";
 const SUBSCRIPTION_RETRY_DELAY = 10000;
+const DEFAULT_REWARD_ICON = "mdi:gift-outline";
 
 console.info(
   `%c FAMILY-CALENDAR-CARD %c v${CARD_VERSION} `,
@@ -66,6 +67,12 @@ class FamilyCalendarCard extends HTMLElement {
     this._subscriptions = [];
     this._subscriptionGeneration = 0;
     this._subscriptionRetry = null;
+    this._calendarPeopleGeneration = 0;
+    this._calendarPeopleUnsubscribe = null;
+    this._calendarPeopleState = null;
+    this._calendarPeopleCanAssign = new Set();
+    this._calendarPeopleCanSelect = new Set();
+    this._calendarPeopleRetry = null;
     this._errandsGeneration = 0;
     this._errandsUnsubscribe = null;
     this._errandsState = null;
@@ -83,6 +90,7 @@ class FamilyCalendarCard extends HTMLElement {
       throw new Error("first_day must be current_day, sunday, or monday.");
     }
     this._clearSubscriptions();
+    this._clearCalendarPeople();
     this._clearErrands();
     this._config = config;
     this._instance = config.instance.trim();
@@ -99,6 +107,10 @@ class FamilyCalendarCard extends HTMLElement {
     this._days = [];
     this._hiddenList = this._preferences.hidden_calendars || [];
     this._subscriptionError = "";
+    this._calendarPeopleError = "";
+    this._calendarPeopleState = null;
+    this._calendarPeopleCanAssign = new Set();
+    this._calendarPeopleCanSelect = new Set();
     this._errandsError = "";
     this._errandsState = null;
     this._errandsCanManage = false;
@@ -118,6 +130,7 @@ class FamilyCalendarCard extends HTMLElement {
 
     if (!stateObj) {
       this._clearSubscriptions();
+      this._clearCalendarPeople();
       this._clearErrands();
       this._root.innerHTML = `<ha-card><div class="fc-error">Entity not found: ${this._sensorEntity}</div></ha-card>`;
       this._built = false;
@@ -138,6 +151,7 @@ class FamilyCalendarCard extends HTMLElement {
     this._render();
     this._renderErrands();
     void this._ensureSubscriptions();
+    void this._ensureCalendarPeople(stateObj.entity_id);
     void this._ensureErrands(stateObj.entity_id);
   }
 
@@ -155,13 +169,17 @@ class FamilyCalendarCard extends HTMLElement {
 
   disconnectedCallback() {
     this._clearSubscriptions();
+    this._clearCalendarPeople();
     this._clearErrands();
   }
 
   connectedCallback() {
     if (!this._hass || !this._config) return;
     const state = this._hass.states[this._sensorEntity] || this._findConfigurationState(this._hass);
-    if (state) void this._ensureErrands(state.entity_id);
+    if (state) {
+      void this._ensureCalendarPeople(state.entity_id);
+      void this._ensureErrands(state.entity_id);
+    }
     void this._ensureSubscriptions();
   }
 
@@ -185,6 +203,88 @@ class FamilyCalendarCard extends HTMLElement {
     this._errandsConnection = null;
     this._errandsCanManage = false;
     this._errandsCanAct = false;
+  }
+
+  _clearCalendarPeople() {
+    this._calendarPeopleGeneration += 1;
+    clearTimeout(this._calendarPeopleRetry);
+    this._calendarPeopleRetry = null;
+    this._calendarPeopleUnsubscribe?.();
+    this._calendarPeopleUnsubscribe = null;
+    this._calendarPeopleKey = null;
+    this._calendarPeopleEntry = null;
+    this._calendarPeopleConnection = null;
+  }
+
+  async _ensureCalendarPeople(sensor) {
+    if (!this._hass?.connection || !sensor) return;
+    const key = `${sensor}|${JSON.stringify(this._calendarList.map((calendar) => calendar.entity_id))}`;
+    if (this._calendarPeopleKey === key && this._calendarPeopleConnection === this._hass.connection) return;
+    const changed = this._calendarPeopleKey !== key || this._calendarPeopleConnection !== this._hass.connection;
+    this._clearCalendarPeople();
+    if (changed) {
+      this._calendarPeopleState = null;
+      this._calendarPeopleCanAssign = new Set();
+      this._calendarPeopleCanSelect = new Set();
+      this._calendarPeopleError = "";
+      this._refreshCalendarPeopleEvents();
+    }
+    this._calendarPeopleKey = key;
+    this._calendarPeopleConnection = this._hass.connection;
+    const generation = this._calendarPeopleGeneration;
+    try {
+      const registry = await this._hass.callWS({ type: "config/entity_registry/get", entity_id: sensor });
+      if (!registry?.config_entry_id) throw new Error("Configuration sensor is not linked to an integration.");
+      if (generation !== this._calendarPeopleGeneration) return;
+      this._calendarPeopleEntry = registry.config_entry_id;
+      const unsubscribe = await this._hass.connection.subscribeMessage(
+        (message) => {
+          if (generation !== this._calendarPeopleGeneration) return;
+          if (!message.available) {
+            this._calendarPeopleError = "Affected people are unavailable. Reload the integration or try again.";
+            this._setCalendarPeopleState(null, []);
+            this._scheduleCalendarPeopleRetry(sensor, generation);
+            return;
+          }
+          this._calendarPeopleError = "";
+          this._setCalendarPeopleState(message.data, message.can_assign, message.selectable_people);
+        },
+        { type: "kdev_family_calendar/calendar_people/subscribe", entry_id: registry.config_entry_id }
+      );
+      if (generation !== this._calendarPeopleGeneration) unsubscribe();
+      else this._calendarPeopleUnsubscribe = unsubscribe;
+    } catch (error) {
+      if (generation !== this._calendarPeopleGeneration) return;
+      this._calendarPeopleError = `Could not load affected people: ${error?.message || error}`;
+      this._setCalendarPeopleState(null, []);
+      this._scheduleCalendarPeopleRetry(sensor, generation);
+    }
+  }
+
+  _scheduleCalendarPeopleRetry(sensor, generation) {
+    clearTimeout(this._calendarPeopleRetry);
+    this._calendarPeopleRetry = setTimeout(() => {
+      if (generation !== this._calendarPeopleGeneration) return;
+      this._calendarPeopleKey = null;
+      void this._ensureCalendarPeople(sensor);
+    }, SUBSCRIPTION_RETRY_DELAY);
+  }
+
+  _setCalendarPeopleState(state, canAssign = [], canSelect = []) {
+    if (state && this._calendarPeopleState && state.revision < this._calendarPeopleState.revision) return;
+    this._calendarPeopleState = state;
+    this._calendarPeopleCanAssign = new Set(canAssign || []);
+    this._calendarPeopleCanSelect = new Set(canSelect || []);
+    this._refreshCalendarPeopleEvents();
+  }
+
+  _refreshCalendarPeopleEvents() {
+    for (const [entityId, events] of Object.entries(this._calendarEvents)) {
+      const calendar = this._calendarList.find((item) => item.entity_id === entityId);
+      if (calendar) this._calendarEvents[entityId] = events.map((event) => this._normalizeEvent(calendar, event));
+    }
+    this._buildDays();
+    this._render();
   }
 
   async _ensureErrands(sensor) {
@@ -536,6 +636,12 @@ class FamilyCalendarCard extends HTMLElement {
   }
 
   _normalizeEvent(calendar, event) {
+    const assignment = this._calendarPeopleState?.assignments?.find(
+      (item) => item.calendar_entity === calendar.entity_id && item.event_uid === event.uid
+    );
+    const affectedPeople = (assignment?.people || [calendar.entity_id])
+      .map((entityId) => this._calendarList.find((item) => item.entity_id === entityId))
+      .filter(Boolean);
     return {
       ...event,
       summary: event.summary || "Untitled event",
@@ -545,7 +651,27 @@ class FamilyCalendarCard extends HTMLElement {
       color: calendar.color,
       text_color: calendar.text_color || this._contrastColor(calendar.color),
       icon: this._matchIcon(event.summary) || (event.all_day ? "mdi:calendar" : "mdi:clock-outline"),
+      affected_people: affectedPeople.length ? affectedPeople : [calendar],
     };
+  }
+
+  _eventPeopleHtml(ev) {
+    const people = ev.affected_people || [ev];
+    if (!people.length) return "";
+    const names = people.map((person) => person.name || person.person).join(", ");
+    const dots = people.map((person) => {
+      const color = typeof person.color === "string" && CSS.supports("color", person.color) ? person.color : "#777";
+      return `<span class="fc-event-person-dot" style="background:${this._escapeAttr(color)}" aria-hidden="true"></span>`;
+    }).join("");
+    return `<span class="fc-event-people" role="img" aria-label="Affected people: ${this._escapeAttr(names)}">${dots}</span>`;
+  }
+
+  _eventPeopleListHtml(ev) {
+    return (ev.affected_people || [ev]).map((person) => {
+      const name = person.name || person.person;
+      const color = typeof person.color === "string" && CSS.supports("color", person.color) ? person.color : "#777";
+      return `<span class="fc-modal-person"><span class="fc-event-person-dot" style="background:${this._escapeAttr(color)}" aria-hidden="true"></span>${this._escape(name)}</span>`;
+    }).join("");
   }
 
   _buildDays(range = this._getViewRange()) {
@@ -669,14 +795,18 @@ class FamilyCalendarCard extends HTMLElement {
     const canModify = Boolean(ev.uid) && !recurring;
     const canEdit = canModify && Boolean(features & 4);
     const canDelete = canModify && Boolean(features & 2);
+    const canAssignPeople = Boolean(ev.uid) && this._calendarPeopleCanAssign.has(ev.calendar_entity);
     body.innerHTML = `
       <div class="fc-modal-tag" style="background:${this._escape(ev.color)}; color:${this._escape(ev.text_color)}">${this._escape(ev.person)}</div>
       <h3 class="fc-modal-title">${this._escape(ev.summary)}</h3>
       <div class="fc-modal-row"><ha-icon icon="mdi:clock-outline"></ha-icon><span>${timeLine}</span></div>
+      <div class="fc-modal-row fc-modal-people-row"><ha-icon icon="mdi:account-group-outline"></ha-icon><div class="fc-modal-people">${this._eventPeopleListHtml(ev)}</div></div>
       ${ev.location ? `<div class="fc-modal-row"><ha-icon icon="mdi:map-marker"></ha-icon><span>${this._escape(ev.location)}</span></div>` : ""}
       ${ev.description ? `<div class="fc-modal-desc">${this._escape(ev.description)}</div>` : ""}
-      ${recurring ? `<div class="fc-modal-note">Recurring events cannot be changed from this card.</div>` : ""}
+      ${recurring ? `<div class="fc-modal-note">Recurring calendar events cannot be edited or deleted from this card.</div>` : ""}
+      ${ev.uid && this._calendarPeopleError ? `<div class="fc-modal-note">${this._escape(this._calendarPeopleError)}</div>` : ""}
       <div class="fc-modal-actions">
+        ${canAssignPeople ? `<button class="fc-modal-action" id="fc-modal-people">Edit people</button>` : ""}
         ${canEdit ? `<button class="fc-modal-action" id="fc-modal-edit">Edit</button>` : ""}
         ${canDelete ? `<button class="fc-modal-delete" id="fc-modal-delete">Delete event</button>` : ""}
       </div>
@@ -684,9 +814,73 @@ class FamilyCalendarCard extends HTMLElement {
     `;
     this._root.querySelector("#fc-modal").hidden = false;
 
+    body.querySelector("#fc-modal-people")?.addEventListener("click", () => this._showEventPeopleForm(ev));
     body.querySelector("#fc-modal-edit")?.addEventListener("click", () => this._showEventForm(ev));
     const deleteBtn = body.querySelector("#fc-modal-delete");
     deleteBtn?.addEventListener("click", () => this._deleteEvent(ev));
+  }
+
+  _showEventPeopleForm(ev) {
+    const body = this._root.querySelector("#fc-modal-body");
+    const selected = new Set((ev.affected_people || []).map((person) => person.entity_id));
+    const selectableCalendars = this._calendarList.filter((calendar) =>
+      this._calendarPeopleCanSelect.has(calendar.entity_id)
+    );
+    body.innerHTML = `
+      <h3 class="fc-modal-title">Affected people</h3>
+      <p class="fc-modal-note">This selection applies to every occurrence of a recurring event. If none are selected, the source calendar's person is shown.</p>
+      <form class="fc-event-people-form" id="fc-event-people-form">
+        <fieldset>
+          <legend>Who is affected?</legend>
+          ${selectableCalendars.map((calendar) => `
+            <label>
+              <input type="checkbox" name="person" value="${this._escapeAttr(calendar.entity_id)}"
+                ${selected.has(calendar.entity_id) ? "checked" : ""}>
+              <span class="fc-event-person-dot" style="background:${this._escapeAttr(calendar.color)}" aria-hidden="true"></span>
+              ${this._escape(calendar.name)}
+            </label>
+          `).join("")}
+        </fieldset>
+        <div class="fc-modal-actions">
+          <button type="submit" class="fc-modal-action">Save people</button>
+          <button type="button" class="fc-modal-action" id="fc-people-cancel">Cancel</button>
+        </div>
+        <div class="fc-form-error" id="fc-people-error" role="alert" hidden></div>
+      </form>
+    `;
+    body.querySelector("#fc-people-cancel")?.addEventListener("click", () => this._openModal(ev));
+    const form = body.querySelector("#fc-event-people-form");
+    form?.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      const saveButton = form.querySelector('[type="submit"]');
+      const errorEl = form.querySelector("#fc-people-error");
+      saveButton.disabled = true;
+      errorEl.hidden = true;
+      const people = [...form.querySelectorAll('input[name="person"]:checked')].map((input) => input.value);
+      try {
+        await this._saveEventPeople(ev, people);
+      } catch (error) {
+        errorEl.textContent = `Could not save affected people: ${error?.message || error}`;
+        errorEl.hidden = false;
+        saveButton.disabled = false;
+        console.error("Family Calendar could not save affected people.", error);
+      }
+    });
+  }
+
+  async _saveEventPeople(ev, people) {
+    const result = await this._hass.callWS({
+      type: "kdev_family_calendar/calendar_people/set",
+      entry_id: this._calendarPeopleEntry,
+      calendar_entity: ev.calendar_entity,
+      event_uid: ev.uid,
+      people,
+      revision: this._calendarPeopleState?.revision ?? 0,
+    });
+    this._calendarPeopleError = "";
+    this._setCalendarPeopleState(result.data, result.can_assign, result.selectable_people);
+    const calendar = this._calendarList.find((item) => item.entity_id === ev.calendar_entity);
+    if (calendar) this._openModal(this._normalizeEvent(calendar, ev));
   }
 
   _calendarFeatures(entityId) {
@@ -915,11 +1109,11 @@ class FamilyCalendarCard extends HTMLElement {
       .replaceAll('"', "&quot;").replaceAll("'", "&#39;");
   }
 
-  _errandIconHtml(icon) {
+  _errandIconHtml(icon, className = "fc-errand-icon") {
     const artwork = FAMILY_ERRAND_ICONS[icon]?.art;
     return artwork
-      ? `<svg class="fc-errand-icon" viewBox="0 0 64 64" aria-hidden="true">${artwork}</svg>`
-      : `<ha-icon class="fc-errand-icon" icon="${this._escapeAttr(icon || "mdi:clipboard-check-outline")}" aria-hidden="true"></ha-icon>`;
+      ? `<svg class="${className}" viewBox="0 0 64 64" aria-hidden="true">${artwork}</svg>`
+      : `<ha-icon class="${className}" icon="${this._escapeAttr(icon || "mdi:clipboard-check-outline")}" aria-hidden="true"></ha-icon>`;
   }
 
   _formatTime(raw, allDay) {
@@ -1360,7 +1554,8 @@ class FamilyCalendarCard extends HTMLElement {
     const rewards = this._errandsState.rewards || [];
     const body = this._errandModal("Manage rewards", `
       ${rewards.length ? rewards.map((reward) => `<div class="fc-errand-row">
-        <span>${this._escape(reward.name)} · ★ ${reward.stars}</span>
+        <span class="fc-reward-row-content">${this._errandIconHtml(reward.icon || DEFAULT_REWARD_ICON, "fc-reward-icon")}
+          <span>${this._escape(reward.name)} · ★ ${reward.stars}</span></span>
         <button type="button" data-action="edit" data-id="${this._escapeAttr(reward.id)}">Edit</button>
         <button type="button" data-action="delete" data-id="${this._escapeAttr(reward.id)}">Delete</button>
       </div>`).join("") : "<p>No rewards yet.</p>"}
@@ -1380,13 +1575,19 @@ class FamilyCalendarCard extends HTMLElement {
       <form class="fc-errand-form">
         <label>Reward <input name="name" required maxlength="200" value="${this._escapeAttr(reward?.name || "")}"></label>
         <label>Stars needed <input name="stars" type="number" min="1" max="1000000" required value="${reward?.stars || 1}"></label>
+        <div class="fc-errand-icon-picker"></div>
         <button type="submit">Save reward</button>
       </form>
     `);
     const form = body.querySelector("form");
+    void this._mountErrandIconPicker(form, reward?.icon ?? "");
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      const args = { name: form.querySelector('[name="name"]').value, stars: Number(form.querySelector('[name="stars"]').value) };
+      const args = {
+        name: form.querySelector('[name="name"]').value,
+        stars: Number(form.querySelector('[name="stars"]').value),
+        icon: form.querySelector('[name="icon"]').value.trim() || null,
+      };
       if (reward) args.id = reward.id;
       if (await this._applyErrand("save_reward", args)) this._showRewards();
     });
@@ -1396,10 +1597,13 @@ class FamilyCalendarCard extends HTMLElement {
     const rewards = this._errandsState.rewards || [];
     const body = this._errandModal("Use stars", `
       ${rewards.length ? `<form class="fc-errand-form" id="fc-redeem-form">
-        <label>Reward <select name="reward" required>
-          <option value="">Choose a reward</option>
-          ${rewards.map((reward) => `<option value="${this._escapeAttr(reward.id)}">${this._escape(reward.name)} · ★ ${reward.stars}</option>`).join("")}
-        </select></label>
+        <fieldset class="fc-reward-options"><legend>Choose a reward</legend>
+          ${rewards.map((reward) => `<label class="fc-reward-option">
+            <input type="radio" name="reward" value="${this._escapeAttr(reward.id)}" required>
+            ${this._errandIconHtml(reward.icon || DEFAULT_REWARD_ICON, "fc-reward-icon")}
+            <span><strong>${this._escape(reward.name)}</strong><span>★ ${reward.stars}</span></span>
+          </label>`).join("")}
+        </fieldset>
         <button type="submit">Confirm reward</button>
       </form>` : "<p>No saved rewards yet.</p>"}
       <h4>Other reason</h4>
@@ -1413,9 +1617,11 @@ class FamilyCalendarCard extends HTMLElement {
     const redeem = body.querySelector("#fc-redeem-form");
     redeem?.addEventListener("submit", async (event) => {
       event.preventDefault();
+      const selectedReward = redeem.querySelector('[name="reward"]:checked');
+      if (!selectedReward) return;
       if (await this._applyErrand("redeem_reward", {
         person_id: person.id,
-        reward_id: redeem.querySelector('[name="reward"]').value,
+        reward_id: selectedReward.value,
       })) this._closeModal();
     });
     const form = body.querySelector("#fc-deduct-form");
@@ -1745,7 +1951,7 @@ class FamilyCalendarCard extends HTMLElement {
             <ha-icon icon="${ev.icon}" class="fc-event-icon"></ha-icon>
             <div class="fc-event-text">
               <div class="fc-event-title">${this._escape(ev.summary)}</div>
-              <div class="fc-event-time">${timeLabel}</div>
+              <div class="fc-event-time">${timeLabel}${this._eventPeopleHtml(ev)}</div>
             </div>
           </div>
         `;
@@ -1873,6 +2079,7 @@ class FamilyCalendarCard extends HTMLElement {
           <div class="fc-allday-chip" style="background:${ev.color}; color:${ev.text_color}" data-day="${i}" data-idx="${idx}">
             <ha-icon icon="${ev.icon}" class="fc-event-icon"></ha-icon>
             <span>${this._escape(ev.summary)}</span>
+            ${this._eventPeopleHtml(ev)}
           </div>
         `;
         j += 1;
@@ -1909,7 +2116,7 @@ class FamilyCalendarCard extends HTMLElement {
             left:calc(${leftPct}% + 2px); width:calc(${widthPct}% - 4px);
             ${this._eventStyleAttr(ev)};
           ">
-            <div class="fc-tl-event-title">${this._escape(ev.summary)}</div>
+            <div class="fc-tl-event-title">${this._escape(ev.summary)}${this._eventPeopleHtml(ev)}</div>
             <div class="fc-tl-event-time">${timeLabel}</div>
           </div>
         `;
@@ -1964,6 +2171,7 @@ class FamilyCalendarCard extends HTMLElement {
         ">
           <ha-icon icon="${b.ev.icon}" class="fc-event-icon"></ha-icon>
           <span>${this._escape(b.ev.summary)}</span>
+          ${this._eventPeopleHtml(b.ev)}
         </div>
       `;
     });
@@ -2043,6 +2251,7 @@ class FamilyCalendarCard extends HTMLElement {
           <div class="fc-month-chip">
             <span class="fc-month-chip-dot" style="background:${ev.color}"></span>
             <span class="fc-month-chip-title">${this._escape(ev.summary)}</span>
+            ${this._eventPeopleHtml(ev)}
           </div>
         `;
         j += 1;
@@ -2177,6 +2386,44 @@ FamilyCalendarCard.styles = `
     gap: 8px;
     padding: 8px 0;
     border-bottom: 1px solid var(--fc-hairline);
+  }
+  .fc-reward-row-content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .fc-reward-icon {
+    --mdc-icon-size: 28px;
+    width: 28px;
+    height: 28px;
+    flex-shrink: 0;
+  }
+  svg.fc-reward-icon { width: 28px; height: 28px; }
+  .fc-reward-options {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+    gap: 8px;
+    border: 0;
+    padding: 0;
+  }
+  .fc-errand-form .fc-reward-option {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    padding: 8px;
+    border: 1px solid var(--fc-hairline);
+    border-radius: 8px;
+    cursor: pointer;
+  }
+  .fc-reward-option input[type="radio"] { min-height: auto; padding: 0; }
+  .fc-reward-option > span:last-child {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .fc-modal-body button:not(.fc-modal-delete) { cursor: pointer; }
   .fc-error { padding: 16px; color: var(--error-color, red); }
@@ -2415,6 +2662,25 @@ FamilyCalendarCard.styles = `
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .fc-event-people {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 3px;
+    vertical-align: middle;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .fc-event-person-dot {
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    flex: 0 0 6px;
+  }
+  .fc-month-chip .fc-event-people {
+    gap: 1px;
+  }
   .fc-month-chip--more {
     color: var(--fc-ink-soft);
     font-weight: 600;
@@ -2594,6 +2860,19 @@ FamilyCalendarCard.styles = `
   .fc-modal-row ha-icon {
     --mdc-icon-size: 16px;
   }
+  .fc-modal-people-row {
+    align-items: flex-start;
+  }
+  .fc-modal-people {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  .fc-modal-person {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
   .fc-modal-desc {
     margin-top: 10px;
     font-size: 0.88em;
@@ -2632,6 +2911,27 @@ FamilyCalendarCard.styles = `
     max-height: 70vh;
     overflow-y: auto;
     padding-top: 4px;
+  }
+  .fc-event-people-form {
+    display: grid;
+    gap: 10px;
+  }
+  .fc-event-people-form fieldset {
+    display: grid;
+    gap: 8px;
+    border: 1px solid var(--fc-hairline);
+    border-radius: 6px;
+    padding: 10px;
+  }
+  .fc-event-people-form label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--fc-ink);
+    font-size: 0.9em;
+  }
+  .fc-event-people-form input {
+    margin: 0;
   }
   .fc-event-form label {
     display: grid;

@@ -28,7 +28,7 @@ _TASK_FIELDS = {
 COMMAND_SCHEMAS = {
     "save_template": vol.Schema({vol.Optional("id"): _ID, **_TASK_FIELDS}),
     "delete_template": vol.Schema({vol.Required("id"): _ID}),
-    "save_reward": vol.Schema({vol.Optional("id"): _ID, vol.Required("name"): _NAME, vol.Required("stars"): _STARS}),
+    "save_reward": vol.Schema({vol.Optional("id"): _ID, **_TASK_FIELDS}),
     "delete_reward": vol.Schema({vol.Required("id"): _ID}),
     "redeem_reward": vol.Schema({vol.Required("person_id"): _ID, vol.Required("reward_id"): _ID}),
     "assign": vol.Schema(
@@ -160,6 +160,8 @@ def _apply_reward(state: dict[str, Any], command: str, args: dict[str, Any], now
     if command == "save_reward":
         reward = _find(state["rewards"], args["id"]) if "id" in args else {"id": uuid4().hex}
         reward.update(name=args["name"], stars=args["stars"])
+        if "icon" in args:
+            reward["icon"] = args["icon"]
         if "id" not in args:
             state["rewards"].append(reward)
     elif command == "delete_reward":

@@ -89,6 +89,7 @@ _STATE_SCHEMA = vol.Schema(
                     vol.Required("id"): str,
                     vol.Required("name"): str,
                     vol.Required("stars"): vol.All(int, vol.Range(min=1)),
+                    vol.Optional("icon"): ICON,
                 }
             )
         ],
