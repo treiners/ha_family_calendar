@@ -9,6 +9,7 @@ from custom_components.kdev_family_calendar.const import (
     CONF_CALENDAR_NAME,
     CONF_CALENDAR_SETTINGS,
     CONF_CALENDAR_TEXT_COLOR,
+    CONF_CALENDAR_TO_EDIT,
     CONF_CALENDARS,
     CONF_DAY_MARKERS,
     CONF_END_HOUR,
@@ -30,7 +31,19 @@ async def test_setup_flow_collects_calendar_settings(hass: HomeAssistant) -> Non
 
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_CALENDARS: ["calendar.mock_calendar"]},
+        {CONF_CALENDARS: ["calendar.mock_calendar", "calendar.other_calendar"]},
+    )
+    assert result["type"] == "menu"
+    assert result["step_id"] == "calendar_settings_menu"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"next_step_id": "edit_calendar"},
+    )
+    assert result["step_id"] == "edit_calendar"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_CALENDAR_TO_EDIT: "calendar.mock_calendar"},
     )
     assert result["step_id"] == "calendar_settings"
 
@@ -41,6 +54,11 @@ async def test_setup_flow_collects_calendar_settings(hass: HomeAssistant) -> Non
             CONF_CALENDAR_COLOR: "#123456",
         },
     )
+    assert result["type"] == "menu"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"next_step_id": "finish_calendar_settings"},
+    )
     assert result["step_id"] == "defaults"
 
     result = await hass.config_entries.flow.async_configure(result["flow_id"], dict(DEFAULT_SETTINGS))
@@ -48,10 +66,15 @@ async def test_setup_flow_collects_calendar_settings(hass: HomeAssistant) -> Non
     assert result["type"] == "create_entry"
     assert result["title"] == "Family Calendar"
     assert result["data"] == {}
-    assert result["options"][CONF_CALENDARS] == ["calendar.mock_calendar"]
+    assert result["options"][CONF_CALENDARS] == ["calendar.mock_calendar", "calendar.other_calendar"]
     assert result["options"][CONF_CALENDAR_SETTINGS]["calendar.mock_calendar"] == {
         CONF_CALENDAR_NAME: "Home",
         CONF_CALENDAR_COLOR: "#123456",
+        CONF_CALENDAR_TEXT_COLOR: "#000000",
+    }
+    assert result["options"][CONF_CALENDAR_SETTINGS]["calendar.other_calendar"] == {
+        CONF_CALENDAR_NAME: "Other Calendar",
+        CONF_CALENDAR_COLOR: "#309bbf",
         CONF_CALENDAR_TEXT_COLOR: "#000000",
     }
 
@@ -65,10 +88,7 @@ async def test_setup_flow_rejects_end_hour_before_start(hass: HomeAssistant) -> 
     )
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {
-            CONF_CALENDAR_NAME: "Home",
-            CONF_CALENDAR_COLOR: "#123456",
-        },
+        {"next_step_id": "finish_calendar_settings"},
     )
     defaults: dict[str, Any] = {
         **DEFAULT_SETTINGS,
@@ -120,6 +140,16 @@ async def test_options_flow_updates_calendar_settings(
         result["flow_id"],
         {CONF_CALENDARS: ["calendar.mock_calendar"]},
     )
+    assert result["step_id"] == "calendar_settings_menu"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"next_step_id": "edit_calendar"},
+    )
+    assert result["step_id"] == "edit_calendar"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_CALENDAR_TO_EDIT: "calendar.mock_calendar"},
+    )
     assert result["step_id"] == "calendar_settings"
 
     result = await hass.config_entries.options.async_configure(
@@ -130,6 +160,11 @@ async def test_options_flow_updates_calendar_settings(
         },
     )
 
+    assert result["type"] == "menu"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"next_step_id": "finish_calendar_settings"},
+    )
     assert result["type"] == "create_entry"
     assert result["data"][CONF_CALENDAR_SETTINGS]["calendar.mock_calendar"] == {
         CONF_CALENDAR_NAME: "Updated",
@@ -138,6 +173,36 @@ async def test_options_flow_updates_calendar_settings(
     }
     assert result["data"][CONF_DAY_MARKERS][0]["keyword"] == "redbin"
     assert result["data"][CONF_ERRAND_MANAGERS] == [user.id]
+
+
+async def test_options_flow_can_keep_new_calendar_defaults(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+) -> None:
+    """Calendar selection can be saved without editing every calendar."""
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"next_step_id": "calendars"},
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_CALENDARS: ["calendar.mock_calendar", "calendar.other_calendar"]},
+    )
+    assert result["step_id"] == "calendar_settings_menu"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"next_step_id": "finish_calendar_settings"},
+    )
+
+    assert result["type"] == "create_entry"
+    assert result["data"][CONF_CALENDAR_SETTINGS]["calendar.mock_calendar"][CONF_CALENDAR_NAME] == "Home"
+    assert result["data"][CONF_CALENDAR_SETTINGS]["calendar.other_calendar"] == {
+        CONF_CALENDAR_NAME: "Other Calendar",
+        CONF_CALENDAR_COLOR: "#309bbf",
+        CONF_CALENDAR_TEXT_COLOR: "#000000",
+    }
 
 
 async def test_options_flow_updates_only_display_defaults(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:

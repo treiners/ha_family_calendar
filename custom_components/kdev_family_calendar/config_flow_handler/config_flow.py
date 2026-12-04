@@ -7,6 +7,7 @@ from custom_components.kdev_family_calendar.const import (
     CONF_CALENDAR_NAME,
     CONF_CALENDAR_SETTINGS,
     CONF_CALENDAR_TEXT_COLOR,
+    CONF_CALENDAR_TO_EDIT,
     CONF_CALENDARS,
     DEFAULT_CALENDAR_COLORS,
     DEFAULT_CALENDAR_TEXT_COLOR,
@@ -14,9 +15,10 @@ from custom_components.kdev_family_calendar.const import (
     DOMAIN,
 )
 from homeassistant import config_entries
+from homeassistant.helpers.selector import SelectOptionDict
 
 from .options_flow import KdevFamilyCalendarOptionsFlow
-from .schemas import get_calendar_settings_schema, get_defaults_schema, get_user_schema
+from .schemas import get_calendar_picker_schema, get_calendar_settings_schema, get_defaults_schema, get_user_schema
 
 
 class KdevFamilyCalendarConfigFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
@@ -28,7 +30,7 @@ class KdevFamilyCalendarConfigFlowHandler(config_entries.ConfigFlow, domain=DOMA
         """Initialize the flow state."""
         self._calendars: list[str] = []
         self._calendar_settings: dict[str, dict[str, str]] = {}
-        self._calendar_index = 0
+        self._calendar_to_edit: str | None = None
 
     @staticmethod
     def async_get_options_flow(
@@ -54,37 +56,75 @@ class KdevFamilyCalendarConfigFlowHandler(config_entries.ConfigFlow, domain=DOMA
                     errors={"base": "invalid_calendars"},
                 )
             self._calendars = calendars
-            self._calendar_index = 0
-            return await self.async_step_calendar_settings()
+            self._calendar_settings = {
+                entity_id: {
+                    CONF_CALENDAR_NAME: self._calendar_name(entity_id),
+                    CONF_CALENDAR_COLOR: DEFAULT_CALENDAR_COLORS[index % len(DEFAULT_CALENDAR_COLORS)],
+                    CONF_CALENDAR_TEXT_COLOR: DEFAULT_CALENDAR_TEXT_COLOR,
+                }
+                for index, entity_id in enumerate(self._calendars)
+            }
+            return await self.async_step_calendar_settings_menu()
 
         return self.async_show_form(step_id="user", data_schema=get_user_schema())
+
+    async def async_step_calendar_settings_menu(
+        self,
+        _user_input: dict[str, Any] | None = None,
+    ) -> config_entries.ConfigFlowResult:
+        """Offer optional calendar display customization."""
+        return self.async_show_menu(
+            step_id="calendar_settings_menu",
+            menu_options=["edit_calendar", "finish_calendar_settings"],
+        )
+
+    async def async_step_edit_calendar(
+        self,
+        user_input: dict[str, Any] | None = None,
+    ) -> config_entries.ConfigFlowResult:
+        """Choose which selected calendar to customize."""
+        if user_input is not None:
+            self._calendar_to_edit = user_input[CONF_CALENDAR_TO_EDIT]
+            return await self.async_step_calendar_settings()
+
+        return self.async_show_form(
+            step_id="edit_calendar",
+            data_schema=get_calendar_picker_schema(self._calendar_picker_options()),
+        )
 
     async def async_step_calendar_settings(
         self,
         user_input: dict[str, Any] | None = None,
     ) -> config_entries.ConfigFlowResult:
-        """Collect a display name and color for each selected calendar."""
+        """Update the display name and colors for the selected calendar."""
         if user_input is not None:
-            entity_id = self._calendars[self._calendar_index]
-            self._calendar_settings[entity_id] = {
-                CONF_CALENDAR_NAME: user_input[CONF_CALENDAR_NAME].strip() or self._calendar_name(entity_id),
+            assert self._calendar_to_edit is not None
+            self._calendar_settings[self._calendar_to_edit] = {
+                CONF_CALENDAR_NAME: user_input[CONF_CALENDAR_NAME].strip()
+                or self._calendar_name(self._calendar_to_edit),
                 CONF_CALENDAR_COLOR: user_input[CONF_CALENDAR_COLOR],
                 CONF_CALENDAR_TEXT_COLOR: user_input[CONF_CALENDAR_TEXT_COLOR],
             }
-            self._calendar_index += 1
-            if self._calendar_index >= len(self._calendars):
-                return await self.async_step_defaults()
+            return await self.async_step_calendar_settings_menu()
 
-        entity_id = self._calendars[self._calendar_index]
+        assert self._calendar_to_edit is not None
+        existing = self._calendar_settings[self._calendar_to_edit]
         return self.async_show_form(
             step_id="calendar_settings",
             data_schema=get_calendar_settings_schema(
-                self._suggested_calendar_name(entity_id),
-                DEFAULT_CALENDAR_COLORS[self._calendar_index % len(DEFAULT_CALENDAR_COLORS)],
-                DEFAULT_CALENDAR_TEXT_COLOR,
+                existing[CONF_CALENDAR_NAME],
+                existing[CONF_CALENDAR_COLOR],
+                existing[CONF_CALENDAR_TEXT_COLOR],
             ),
-            description_placeholders={"calendar": self._calendar_name(entity_id)},
+            description_placeholders={"calendar": self._calendar_name(self._calendar_to_edit)},
         )
+
+    async def async_step_finish_calendar_settings(
+        self,
+        _user_input: dict[str, Any] | None = None,
+    ) -> config_entries.ConfigFlowResult:
+        """Continue setup without editing more calendar settings."""
+        return await self.async_step_defaults()
 
     async def async_step_defaults(
         self,
@@ -115,9 +155,12 @@ class KdevFamilyCalendarConfigFlowHandler(config_entries.ConfigFlow, domain=DOMA
             return str(state.attributes.get("friendly_name", entity_id))
         return entity_id.split(".", maxsplit=1)[-1].replace("_", " ").title()
 
-    def _suggested_calendar_name(self, entity_id: str) -> str:
-        """Suggest the Home Assistant friendly name."""
-        return self._calendar_name(entity_id)
+    def _calendar_picker_options(self) -> list[SelectOptionDict]:
+        """Return selected calendars with readable labels."""
+        return [
+            {"value": entity_id, "label": f"{self._calendar_name(entity_id)} ({entity_id})"}
+            for entity_id in self._calendars
+        ]
 
 
 def _validate_hours(user_input: dict[str, Any]) -> dict[str, str]:
