@@ -12,6 +12,7 @@ from custom_components.kdev_family_calendar.const import CONF_CALENDARS, CONF_ER
 from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.auth.models import Credentials
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 
 # Home Assistant's HTTP middleware assigns a string key to aiohttp's request.
 pytestmark = pytest.mark.filterwarnings(
@@ -32,6 +33,41 @@ async def _apply(
     )
     assert result["success"], result
     return result["result"]
+
+
+async def test_invalid_saved_icon_does_not_disable_errands(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Keep errands available when an old template contains an invalid icon."""
+    stored = Store(
+        hass,
+        1,
+        f"{DOMAIN}.errands.{config_entry.entry_id}",
+        private=True,
+        atomic_writes=True,
+    )
+    await stored.async_save(
+        {
+            "revision": 1,
+            "people": [],
+            "templates": [{"id": "template-1", "name": "Homework", "stars": 2, "icon": "homework"}],
+            "rewards": [],
+            "assignments": [],
+            "occurrences": [],
+            "transactions": [],
+            "operations": {},
+        }
+    )
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = await _call(await hass_ws_client(), config_entry, "get")
+
+    assert state["success"]
+    assert state["result"]["templates"][0]["icon"] is None
 
 
 async def test_task_approval_deductions_and_corrections(

@@ -1,6 +1,5 @@
-"""Schema for changing the selected calendars and display defaults."""
+"""Schemas for the integration options flow."""
 
-from collections.abc import Mapping
 from typing import Any, cast
 
 import voluptuous as vol
@@ -10,11 +9,8 @@ from custom_components.kdev_family_calendar.const import (
     CONF_DAY_MARKERS,
     CONF_ERRAND_MANAGERS,
     CONF_ICON_KEYWORDS,
-    DEFAULT_SETTINGS,
 )
 from homeassistant.helpers import selector
-
-from .config import get_defaults_schema
 
 
 def get_markers_schema(day_markers: list[dict[str, Any]], icon_keywords: list[dict[str, Any]]) -> vol.Schema:
@@ -44,35 +40,35 @@ def get_markers_schema(day_markers: list[dict[str, Any]], icon_keywords: list[di
     )
 
 
-def get_options_schema(
-    defaults: Mapping[str, Any] | None = None, users: list[selector.SelectOptionDict] | None = None
-) -> vol.Schema:
-    """
-    Build the options form schema.
-
-    Args:
-        defaults: Existing options, used to pre-fill the form.
-
-    Returns:
-        The voluptuous schema for the options form.
-
-    """
-    defaults = defaults or {}
-    normalized_defaults = {**DEFAULT_SETTINGS, **defaults}
-    available_users = {user["value"] for user in users or []}
-    managers = [user_id for user_id in defaults.get(CONF_ERRAND_MANAGERS, []) if user_id in available_users]
-    return get_defaults_schema(normalized_defaults).extend(
+def get_calendar_selection_schema(calendars: list[str]) -> vol.Schema:
+    """Build the form schema for selecting calendars."""
+    return vol.Schema(
         {
-            vol.Required(CONF_CALENDARS, default=defaults.get(CONF_CALENDARS, [])): selector.EntitySelector(
+            vol.Required(CONF_CALENDARS, default=calendars): selector.EntitySelector(
                 selector.EntitySelectorConfig(domain="calendar", multiple=True),
             ),
-            vol.Optional(CONF_ERRAND_MANAGERS, default=managers): selector.SelectSelector(
+        },
+    )
+
+
+def get_errand_access_schema(
+    managers: list[str],
+    users: list[selector.SelectOptionDict],
+) -> vol.Schema:
+    """Build the form schema for choosing additional errand managers."""
+    available_users = {user["value"] for user in users}
+    selected_managers = [user_id for user_id in managers if user_id in available_users]
+    return vol.Schema(
+        {
+            vol.Optional(CONF_ERRAND_MANAGERS, default=selected_managers): selector.SelectSelector(
                 selector.SelectSelectorConfig(
-                    options=users or [], multiple=True, mode=selector.SelectSelectorMode.DROPDOWN
+                    options=users,
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
                 ),
             ),
         },
     )
 
 
-__all__ = ["get_options_schema"]
+__all__ = ["get_calendar_selection_schema", "get_errand_access_schema", "get_markers_schema"]

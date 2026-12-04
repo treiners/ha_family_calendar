@@ -75,11 +75,49 @@
   "options": {
     "step": {
       "init": {
-        "title": "Calendar display defaults",
-        "description": "Change the calendars, palette, and defaults used by cards.",
-        "data": {
+        "title": "Family Calendar settings",
+        "description": "Choose a settings section. Each section saves independently.",
+        "menu_options": {
           "calendars": "Calendars",
-          "errand_managers": "Additional errand managers",
+          "display_defaults": "Calendar display defaults",
+          "markers": "Day markers and icons",
+          "errand_access": "Errand access"
+        },
+        "menu_option_descriptions": {
+          "calendars": "Choose which calendars to display and set their names and colors.",
+          "display_defaults": "Set the default calendar view, layout, time range, and colors.",
+          "markers": "Configure default day markers and event icon keywords.",
+          "errand_access": "Choose who can manage and confirm errands."
+        }
+      },
+      "calendars": {
+        "title": "Calendars",
+        "description": "Choose which calendars to show and customize their names and colors.",
+        "data": {
+          "calendars": "Calendars"
+        },
+        "data_description": {
+          "calendars": "Select one or more calendar entities to display."
+        }
+      },
+      "calendar_settings": {
+        "title": "Calendar display settings",
+        "description": "Choose how {calendar} appears in the card.",
+        "data": {
+          "calendar_name": "Display name",
+          "calendar_color": "Calendar color",
+          "calendar_text_color": "Text color"
+        },
+        "data_description": {
+          "calendar_name": "The name shown for this calendar in the card.",
+          "calendar_color": "The background color used for events from this calendar.",
+          "calendar_text_color": "The text color used on filled events and banners from this calendar. Pick one that is readable on the calendar color."
+        }
+      },
+      "display_defaults": {
+        "title": "Calendar display defaults",
+        "description": "Set the defaults used by calendar cards. Individual cards can override these in their YAML configuration.",
+        "data": {
           "view": "Default view",
           "layout": "Default layout",
           "start_hour": "Visible hours start",
@@ -97,8 +135,6 @@
           "dark_card_color": "Dark theme card background"
         },
         "data_description": {
-          "calendars": "Select one or more calendar entities to display.",
-          "errand_managers": "Select additional Home Assistant users who can manage and confirm errands. Administrators can always manage errands.",
           "view": "The initial date range shown by cards unless their YAML specifies a fixed view.",
           "layout": "The initial layout used by cards unless their YAML specifies a fixed layout.",
           "start_hour": "The first hour shown in the timeline, from 0 to 22.",
@@ -116,20 +152,6 @@
           "dark_card_color": "Card background when using the dark palette."
         }
       },
-      "calendar_settings": {
-        "title": "Calendar display settings",
-        "description": "Choose how {calendar} appears in the card.",
-        "data": {
-          "calendar_name": "Display name",
-          "calendar_color": "Calendar color",
-          "calendar_text_color": "Text color"
-        },
-        "data_description": {
-          "calendar_name": "The name shown for this calendar in the card.",
-          "calendar_color": "The background color used for events from this calendar.",
-          "calendar_text_color": "The text color used on filled events and banners from this calendar. Pick one that is readable on the calendar color."
-        }
-      },
       "markers": {
         "title": "Day markers and icon keywords",
         "description": "Both match keywords in event titles. A day marker moves matching events out of the event list and shows an icon in the day header (at most two per day). An icon keyword changes the icon shown on the event. A card's own YAML overrides these defaults.",
@@ -140,6 +162,16 @@
         "data_description": {
           "day_markers": "Keyword, icon and optional color.",
           "icon_keywords": "Keyword and icon. Built-in keywords such as trash, piano and birthday still apply."
+        }
+      },
+      "errand_access": {
+        "title": "Errand access",
+        "description": "Choose additional Home Assistant users who can manage and confirm errands. Administrators can always manage errands.",
+        "data": {
+          "errand_managers": "Additional errand managers"
+        },
+        "data_description": {
+          "errand_managers": "Select Home Assistant users who can manage and confirm errands."
         }
       }
     },
