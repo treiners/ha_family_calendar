@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.1](https://github.com/treiners/ha_family_calendar/compare/v0.2.0...v0.2.1) (2026-12-04)
+
+
+### Features
+
+* add affected people to calendar events ([287aff0](https://github.com/treiners/ha_family_calendar/commit/287aff092ebf69a4ef3119fc38c45dc1bdbcc715))
+* **config-flow:** make calendar appearance editing optional ([978ae62](https://github.com/treiners/ha_family_calendar/commit/978ae626384b8f271942a01db77e60f5941e2143))
+* **config-flow:** split integration settings into sections ([f031cd1](https://github.com/treiners/ha_family_calendar/commit/f031cd1fb005b233a485496d36bd208ac79e0245))
+* improve family calendar and errands ([a59af5f](https://github.com/treiners/ha_family_calendar/commit/a59af5fb099c98bb20440579d0d4ddc6613b0484))
+
 ## [0.2.0](https://github.com/treiners/ha_family_calendar/compare/v0.1.4...v0.2.0) (2026-11-08)
 
 
