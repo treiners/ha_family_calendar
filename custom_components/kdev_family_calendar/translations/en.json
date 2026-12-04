@@ -11,6 +11,28 @@
           "calendars": "Select one or more existing calendar entities."
         }
       },
+      "calendar_settings_menu": {
+        "title": "Customize calendar appearance",
+        "description": "You can change a calendar's name and colors now, or continue with the current defaults.",
+        "menu_options": {
+          "edit_calendar": "Edit a calendar",
+          "finish_calendar_settings": "Continue setup"
+        },
+        "menu_option_descriptions": {
+          "edit_calendar": "Choose one selected calendar to customize.",
+          "finish_calendar_settings": "Keep any unedited calendars at their current or default settings."
+        }
+      },
+      "edit_calendar": {
+        "title": "Choose a calendar to edit",
+        "description": "Select the calendar whose display name or colors you want to change.",
+        "data": {
+          "calendar_to_edit": "Calendar"
+        },
+        "data_description": {
+          "calendar_to_edit": "Choose one of the calendars you selected."
+        }
+      },
       "calendar_settings": {
         "title": "Calendar display settings",
         "description": "Choose how {calendar} appears in the card.",
@@ -98,6 +120,28 @@
         },
         "data_description": {
           "calendars": "Select one or more calendar entities to display."
+        }
+      },
+      "calendar_settings_menu": {
+        "title": "Customize calendar appearance",
+        "description": "You can change a calendar's name and colors now, or save the current selection with existing defaults.",
+        "menu_options": {
+          "edit_calendar": "Edit a calendar",
+          "finish_calendar_settings": "Save calendar selection"
+        },
+        "menu_option_descriptions": {
+          "edit_calendar": "Choose one selected calendar to customize.",
+          "finish_calendar_settings": "Keep any unedited calendars at their current or default settings."
+        }
+      },
+      "edit_calendar": {
+        "title": "Choose a calendar to edit",
+        "description": "Select the calendar whose display name or colors you want to change.",
+        "data": {
+          "calendar_to_edit": "Calendar"
+        },
+        "data_description": {
+          "calendar_to_edit": "Choose one of the calendars you selected."
         }
       },
       "calendar_settings": {

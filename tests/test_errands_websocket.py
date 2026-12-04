@@ -249,7 +249,7 @@ async def test_person_can_be_hidden_without_losing_errands(
         init_integration,
         "apply",
         command="deduct",
-        args={"person_id": person["id"], "stars": 2, "reason": "Reward"},
+        args={"person_id": person["id"], "stars": 2, "reason": "Reward", "confirm_negative": True},
         revision=state["revision"],
         operation_id=uuid4().hex,
     )

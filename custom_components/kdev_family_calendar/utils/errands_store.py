@@ -73,10 +73,25 @@ _TRANSACTION_SCHEMA = vol.Schema(
         vol.Required("id"): str,
         vol.Required("person_id"): str,
         vol.Required("amount"): int,
-        vol.Required("kind"): vol.In(("award", "reversal", "deduction", "deduction_reversal")),
+        vol.Required("kind"): vol.In(
+            ("award", "reversal", "deduction", "deduction_reversal", "reward_deduction", "reward_refund")
+        ),
         vol.Required("reference"): str,
         vol.Required("reason"): str,
         vol.Required("created_at"): str,
+    }
+)
+_REWARD_REQUEST_SCHEMA = vol.Schema(
+    {
+        vol.Required("id"): str,
+        vol.Required("person_id"): str,
+        vol.Required("reward_id"): str,
+        vol.Required("name"): str,
+        vol.Required("stars"): vol.All(int, vol.Range(min=1)),
+        vol.Optional("icon"): _STORED_ICON,
+        vol.Required("status"): vol.In(("pending", "fulfilled", "cancelled")),
+        vol.Required("requested_at"): str,
+        vol.Required("resolved_at"): vol.Any(None, str),
     }
 )
 _STATE_SCHEMA = vol.Schema(
@@ -97,6 +112,7 @@ _STATE_SCHEMA = vol.Schema(
         vol.Optional("assignments", default=list): [_ASSIGNMENT_SCHEMA],
         vol.Optional("occurrences", default=list): [_OCCURRENCE_SCHEMA],
         vol.Optional("transactions", default=list): [_TRANSACTION_SCHEMA],
+        vol.Optional("reward_requests", default=list): [_REWARD_REQUEST_SCHEMA],
         vol.Optional("operations", default=dict): {str: str},
     }
 )
@@ -120,6 +136,7 @@ class KdevFamilyCalendarErrandsStore:
             "assignments": [],
             "occurrences": [],
             "transactions": [],
+            "reward_requests": [],
             "operations": {},
         }
         self._listeners: set[Callable[[dict[str, Any] | None], None]] = set()
@@ -148,7 +165,7 @@ class KdevFamilyCalendarErrandsStore:
         people = self._state["people"]
         if len({person["id"] for person in people}) != len(people):
             raise ValueError("Errands storage contains duplicate person IDs.")
-        for collection in ("templates", "rewards", "assignments", "occurrences", "transactions"):
+        for collection in ("templates", "rewards", "assignments", "occurrences", "transactions", "reward_requests"):
             records = self._state[collection]
             if len({item["id"] for item in records}) != len(records):
                 raise ValueError(f"Errands storage contains duplicate {collection} IDs.")
@@ -169,6 +186,14 @@ class KdevFamilyCalendarErrandsStore:
                 date.fromisoformat(item["day"])
         if any(item["person_id"] not in person_ids for item in self._state["transactions"]):
             raise ValueError("Star history references an unknown person.")
+        for item in self._state["reward_requests"]:
+            if item["person_id"] not in person_ids:
+                raise ValueError("Reward request references an unknown person.")
+            datetime.fromisoformat(item["requested_at"])
+            if item["resolved_at"] is not None:
+                datetime.fromisoformat(item["resolved_at"])
+            if (item["status"] == "pending") != (item["resolved_at"] is None):
+                raise ValueError("Reward request has an invalid status and resolution time.")
 
     def _store_path_exists(self) -> bool:
         return Path(self._store.path).exists()

@@ -9,6 +9,7 @@ from custom_components.kdev_family_calendar.const import (
     CONF_CALENDAR_COLOR,
     CONF_CALENDAR_NAME,
     CONF_CALENDAR_TEXT_COLOR,
+    CONF_CALENDAR_TO_EDIT,
     CONF_CALENDARS,
     CONF_DARK_CARD_COLOR,
     CONF_DARK_DAY_COLOR,
@@ -27,6 +28,7 @@ from custom_components.kdev_family_calendar.const import (
     CONF_WEEKDAY_FONT_SIZE,
 )
 from homeassistant.helpers import selector
+from homeassistant.helpers.selector import SelectOptionDict
 
 
 def get_user_schema() -> vol.Schema:
@@ -52,6 +54,20 @@ def get_calendar_settings_schema(name: str, color: str, text_color: str) -> vol.
             ),
             vol.Required(CONF_CALENDAR_TEXT_COLOR, default=text_color): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.COLOR),
+            ),
+        },
+    )
+
+
+def get_calendar_picker_schema(calendars: list[SelectOptionDict]) -> vol.Schema:
+    """Build the form schema for choosing a calendar to customize."""
+    return vol.Schema(
+        {
+            vol.Required(CONF_CALENDAR_TO_EDIT, default=calendars[0]["value"]): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=calendars,
+                    mode=selector.SelectSelectorMode.DROPDOWN,
+                ),
             ),
         },
     )
@@ -150,4 +166,4 @@ def get_defaults_schema(defaults: Mapping[str, Any]) -> vol.Schema:
     )
 
 
-__all__ = ["get_calendar_settings_schema", "get_defaults_schema", "get_user_schema"]
+__all__ = ["get_calendar_picker_schema", "get_calendar_settings_schema", "get_defaults_schema", "get_user_schema"]

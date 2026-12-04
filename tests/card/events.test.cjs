@@ -69,7 +69,6 @@ function setup() {
   card._settings = {};
   card._eventStyle = "colorbar";
   card._eventStyleAttr = () => "";
-  card._visibleEvents = (events) => events;
   card._extractDayMarkers = (events) => ({ markers: [], remaining: events });
   card._dayMarkersHtml = () => "";
   card._layoutOverlaps = () => [];
@@ -132,6 +131,30 @@ test("event details list people and assignment controls respect permissions", ()
 
   const unassigned = card._normalizeEvent(card._calendarList[0], { ...event(), uid: null });
   assert.deepEqual(Array.from(unassigned.affected_people, (person) => person.name), ["Family"]);
+});
+
+test("event visibility follows assigned people and source calendar for unassigned events", () => {
+  const { card } = setup();
+  card._calendarPeopleState.assignments[0].people = ["calendar.alex"];
+  const assigned = card._normalizeEvent(card._calendarList[0], event());
+  assert.equal(assigned.affected_people_assigned, true);
+
+  card._hiddenList = ["calendar.family"];
+  assert.equal(card._visibleEvents([assigned])[0], assigned);
+  card._hiddenList = ["calendar.alex"];
+  assert.equal(card._visibleEvents([assigned]).length, 0);
+
+  card._calendarPeopleState.assignments[0].people = ["calendar.missing"];
+  const unavailableParticipant = card._normalizeEvent(card._calendarList[0], event());
+  card._hiddenList = [];
+  assert.equal(card._visibleEvents([unavailableParticipant]).length, 0);
+
+  const unassigned = card._normalizeEvent(card._calendarList[0], { ...event(), uid: "unassigned" });
+  assert.equal(unassigned.affected_people_assigned, false);
+  card._hiddenList = ["calendar.family"];
+  assert.equal(card._visibleEvents([unassigned]).length, 0);
+  card._hiddenList = ["calendar.alex"];
+  assert.equal(card._visibleEvents([unassigned])[0], unassigned);
 });
 
 test("saving people uses the event series UID and current revision", async () => {

@@ -49,6 +49,47 @@ const FAMILY_ERRAND_ICONS = {
   },
 };
 
+const FAMILY_REWARD_ICONS = {
+  "family_calendar_reward:book": {
+    label: "Book",
+    art: '<path d="M10 12a6 6 0 0 1 6-6h32a6 6 0 0 1 6 6v39H16a6 6 0 0 1-6-6z" fill="#68a7df"/><path d="M16 12h32v33H16a6 6 0 0 0-6 6V12a6 6 0 0 1 6-6" fill="#fff3d4"/><path d="M20 17h21m-21 7h21m-21 7h16" stroke="#8ab5cf" stroke-width="3" stroke-linecap="round"/><path d="M48 44v8l-5-3-5 3v-8" fill="#e96b76"/>',
+  },
+  "family_calendar_reward:candy": {
+    label: "Candy",
+    art: '<path d="m18 22-10-8 1 14 9 4m28-10 10-8-1 14-9 4" fill="#f3a5b7" stroke="#bd6680" stroke-width="2" stroke-linejoin="round"/><rect x="17" y="18" width="30" height="28" rx="13" fill="#ffcf70" stroke="#d99d3e" stroke-width="2"/><path d="M26 20v24m12-24v24" stroke="#fff1d2" stroke-width="5"/>',
+  },
+  "family_calendar_reward:ice_cream": {
+    label: "Ice cream",
+    art: '<path d="m18 34 14 25 14-25z" fill="#d89a63" stroke="#a56c43" stroke-width="2" stroke-linejoin="round"/><path d="M14 31a10 10 0 0 1 3-7 12 12 0 0 1 22-7 10 10 0 0 1 10 10 9 9 0 0 1-3 7H17a8 8 0 0 1-3-3" fill="#f4a8c0" stroke="#cb718c" stroke-width="2"/><circle cx="27" cy="27" r="2" fill="#fff1d2"/><circle cx="40" cy="24" r="2" fill="#fff1d2"/>',
+  },
+  "family_calendar_reward:ipad_hour": {
+    label: "1 hour iPad",
+    art: '<rect x="13" y="5" width="38" height="54" rx="6" fill="#566477"/><rect x="17" y="10" width="30" height="43" rx="2" fill="#9ad7e8"/><circle cx="32" cy="56" r="1.5" fill="#fff"/><path d="M21 40h22v8H21z" rx="2" fill="#f5ba66"/><path d="M25 35a7 7 0 1 1 14 0v5H25z" fill="#ed8595"/><path d="M21 20h22" stroke="#fff" stroke-width="3" stroke-linecap="round"/>',
+  },
+  "family_calendar_reward:tv_hour": {
+    label: "1 hour TV",
+    art: '<rect x="6" y="15" width="52" height="34" rx="5" fill="#536477"/><rect x="11" y="20" width="42" height="24" rx="2" fill="#9ed7df"/><path d="m23 10 9 8 9-8" fill="none" stroke="#536477" stroke-width="3" stroke-linecap="round"/><path d="M23 51h18m-14-2v6m10-6v6" stroke="#536477" stroke-width="3" stroke-linecap="round"/><path d="M21 31h22m-11-8v16" stroke="#fff" stroke-width="2" opacity=".8"/>',
+  },
+};
+
+const ERRAND_ACTION_ICONS = {
+  add: "mdi:plus",
+  approve: "mdi:check-circle-outline",
+  cancel_reward: "mdi:close-circle-outline",
+  complete: "mdi:check",
+  deduct: "mdi:star-minus-outline",
+  edit: "mdi:pencil-outline",
+  fulfill_reward: "mdi:check-circle",
+  history: "mdi:history",
+  library: "mdi:bookshelf",
+  manage: "mdi:format-list-checks",
+  people: "mdi:account-multiple",
+  refresh: "mdi:refresh",
+  rewards: "mdi:gift-outline",
+  retry: "mdi:refresh",
+  undo: "mdi:undo",
+};
+
 class FamilyCalendarCard extends HTMLElement {
   static getConfigElement() {
     return document.createElement("family-calendar-card-editor");
@@ -639,7 +680,8 @@ class FamilyCalendarCard extends HTMLElement {
     const assignment = this._calendarPeopleState?.assignments?.find(
       (item) => item.calendar_entity === calendar.entity_id && item.event_uid === event.uid
     );
-    const affectedPeople = (assignment?.people || [calendar.entity_id])
+    const affectedPeopleIds = assignment?.people || [];
+    const affectedPeople = (affectedPeopleIds.length ? affectedPeopleIds : [calendar.entity_id])
       .map((entityId) => this._calendarList.find((item) => item.entity_id === entityId))
       .filter(Boolean);
     return {
@@ -651,6 +693,8 @@ class FamilyCalendarCard extends HTMLElement {
       color: calendar.color,
       text_color: calendar.text_color || this._contrastColor(calendar.color),
       icon: this._matchIcon(event.summary) || (event.all_day ? "mdi:calendar" : "mdi:clock-outline"),
+      affected_people_assigned: affectedPeopleIds.length > 0,
+      affected_people_entity_ids: affectedPeopleIds,
       affected_people: affectedPeople.length ? affectedPeople : [calendar],
     };
   }
@@ -1110,10 +1154,19 @@ class FamilyCalendarCard extends HTMLElement {
   }
 
   _errandIconHtml(icon, className = "fc-errand-icon") {
-    const artwork = FAMILY_ERRAND_ICONS[icon]?.art;
+    const artwork = FAMILY_ERRAND_ICONS[icon]?.art || FAMILY_REWARD_ICONS[icon]?.art;
     return artwork
       ? `<svg class="${className}" viewBox="0 0 64 64" aria-hidden="true">${artwork}</svg>`
       : `<ha-icon class="${className}" icon="${this._escapeAttr(icon || "mdi:clipboard-check-outline")}" aria-hidden="true"></ha-icon>`;
+  }
+
+  _errandActionButton(action, label, disabled = "", id = null) {
+    const icon = ERRAND_ACTION_ICONS[action] || ERRAND_ACTION_ICONS.undo;
+    const itemId = id === null ? "" : ` data-id="${this._escapeAttr(id)}"`;
+    return `<button type="button" class="fc-errand-icon-action" data-action="${action}"${itemId}
+      aria-label="${this._escapeAttr(label)}" title="${this._escapeAttr(label)}" ${disabled}>
+      <ha-icon icon="${icon}" aria-hidden="true"></ha-icon><span class="fc-action-label">${this._escape(label)}</span>
+    </button>`;
   }
 
   _formatTime(raw, allDay) {
@@ -1248,32 +1301,51 @@ class FamilyCalendarCard extends HTMLElement {
     const calendar = this._calendarList.find((item) => item.entity_id === person?.calendar_entity);
     const occurrences = state?.occurrences.filter((item) => item.person_id === person?.id) || [];
     const active = occurrences.filter((item) => item.status === "open" || item.status === "pending");
+    const pendingRewards = state?.reward_requests?.filter(
+      (item) => item.person_id === person?.id && item.status === "pending"
+    ) || [];
     const balance = state && person
       ? state.transactions.filter((item) => item.person_id === person.id).reduce((sum, item) => sum + item.amount, 0)
       : 0;
     const locked = this._errandsBusy || Boolean(this._errandsPending);
     const disabled = locked ? "disabled" : "";
+    const tileWidth = Number(this._config.errand_tile_width);
+    const hasFixedTileWidth = Number.isInteger(tileWidth) && tileWidth >= 160 && tileWidth <= 360;
+    const tileGridClass = hasFixedTileWidth ? "fc-errand-grid fc-errand-grid--fixed" : "fc-errand-grid";
+    const tileGridStyle = hasFixedTileWidth ? `style="--fc-errand-tile-width:${tileWidth}px"` : "";
     panel.innerHTML = `
       ${this._errandsError ? `<div class="fc-error" role="alert">${this._escape(this._errandsError)}</div>` : ""}
       ${this._errandsPending ? `<div class="fc-errand-actions">
-        <button type="button" data-action="retry">Retry same request</button>
-        <button type="button" data-action="refresh">Refresh and dismiss</button>
+        ${this._errandActionButton("retry", "Retry same request")}
+        ${this._errandActionButton("refresh", "Refresh and dismiss")}
         <span>Refresh to check whether the change was saved before trying a new action.</span>
       </div>` : ""}
       ${!state ? `<p>${this._errandsError ? "Waiting for errands to become available." : "Loading errands…"}</p>` : `
         <div class="fc-errand-toolbar">
           <strong>${person ? `${this._escape(calendar?.name)} · ★ ${balance}` : "Family errands"}</strong>
-          ${this._errandsCanManage ? `<button type="button" data-action="people" ${disabled}>People</button>
-          <button type="button" data-action="library" ${disabled}>Library</button>
-          <button type="button" data-action="rewards" ${disabled}>Rewards</button>` : ""}
-          ${person ? `${this._errandsCanManage ? `<button type="button" data-action="add" ${disabled}>Add errand</button>
-            <button type="button" data-action="manage" ${disabled}>Manage</button>` : ""}
-            ${this._errandsCanAct ? `<button type="button" data-action="deduct" ${disabled}>Use stars</button>` : ""}
-            ${this._errandsCanManage ? `<button type="button" data-action="history" ${disabled}>History</button>` : ""}` : ""}
+          ${this._errandsCanManage ? `${this._errandActionButton("people", "People", disabled)}
+          ${this._errandActionButton("library", "Library", disabled)}
+          ${this._errandActionButton("rewards", "Rewards", disabled)}` : ""}
+          ${person ? `${this._errandsCanManage ? `${this._errandActionButton("add", "Add errand", disabled)}
+            ${this._errandActionButton("manage", "Manage", disabled)}` : ""}
+            ${this._errandsCanAct ? this._errandActionButton("deduct", "Use stars", disabled) : ""}
+            ${this._errandsCanManage ? this._errandActionButton("history", "History", disabled) : ""}` : ""}
         </div>
         ${!person ? `<p>${this._errandsCanManage ? "Choose which calendars represent people using the People button." : "No family members are available for errands."}</p>` : `
           <p class="fc-errand-hint">${person.approval_required ? "Completed errands need confirmation." : "Stars are awarded immediately."}</p>
-          <div class="fc-errand-grid">
+          ${this._errandsCanManage && pendingRewards.length ? `<section class="fc-errand-pending-rewards">
+            <h4>Rewards to fulfill</h4>
+            ${pendingRewards.map((request) => `<article class="fc-errand-reward-request">
+              <span class="fc-reward-row-content">${this._errandIconHtml(request.icon || DEFAULT_REWARD_ICON, "fc-reward-icon")}
+                <span><strong>${this._escape(request.name)}</strong><span>★ ${request.stars} · Requested ${this._escape(request.requested_at)}</span></span>
+              </span>
+              <div class="fc-errand-actions">
+                ${this._errandActionButton("fulfill_reward", "Mark done", disabled, request.id)}
+                ${this._errandActionButton("cancel_reward", "Cancel and refund", disabled, request.id)}
+              </div>
+            </article>`).join("")}
+          </section>` : ""}
+          <div class="${tileGridClass}" ${tileGridStyle}>
             ${active.length ? active.map((item) => `
               <article class="fc-errand-tile fc-errand-stars-${item.stars <= 2 ? "low" : item.stars <= 4 ? "medium" : "high"}">
                 <div class="fc-errand-content">
@@ -1286,11 +1358,11 @@ class FamilyCalendarCard extends HTMLElement {
                 </div>
                 <div class="fc-errand-actions">
                   ${item.status === "open"
-                    ? this._errandsCanAct ? `<button type="button" data-action="complete" data-id="${this._escapeAttr(item.id)}" ${disabled}>Done</button>` : ""
-                    : this._errandsCanManage ? `<button type="button" data-action="approve" data-id="${this._escapeAttr(item.id)}" ${disabled}>Confirm</button>
-                       <button type="button" data-action="undo_completion" data-id="${this._escapeAttr(item.id)}" ${disabled}>Undo</button>` : ""}
+                    ? this._errandsCanAct ? this._errandActionButton("complete", "Done", disabled, item.id) : ""
+                    : this._errandsCanManage ? `${this._errandActionButton("approve", "Confirm", disabled, item.id)}
+                       ${this._errandActionButton("undo_completion", "Undo", disabled, item.id)}` : ""}
                   ${this._errandsCanManage && state.assignments.find((assignment) => assignment.id === item.assignment_id)?.active
-                    ? `<button type="button" data-action="edit" data-id="${this._escapeAttr(item.assignment_id)}" ${disabled}>Edit</button>` : ""}
+                    ? this._errandActionButton("edit", "Edit", disabled, item.assignment_id) : ""}
                 </div>
               </article>`).join("") : "<p>No errands to do.</p>"}
           </div>`}
@@ -1308,6 +1380,12 @@ class FamilyCalendarCard extends HTMLElement {
       else if (action === "deduct") this._showErrandDeduction(person);
       else if (action === "retry") void this._sendErrands(null, true);
       else if (action === "refresh") void this._resolveErrandError();
+      else if (action === "cancel_reward") {
+        const request = pendingRewards.find((item) => item.id === id);
+        if (request && window.confirm(`Cancel "${request.name}" and refund ${request.stars} stars?`)) {
+          void this._applyErrand(action, { id });
+        }
+      }
       else void this._applyErrand(action, { id });
     }));
   }
@@ -1501,11 +1579,11 @@ class FamilyCalendarCard extends HTMLElement {
     });
   }
 
-  async _mountErrandIconPicker(form, icon) {
+  async _mountErrandIconPicker(form, icon, icons = FAMILY_ERRAND_ICONS, title = "Family illustrations") {
     const container = form.querySelector(".fc-errand-icon-picker");
     container.innerHTML = `<label>Icon <input name="icon" value="${this._escapeAttr(icon)}" placeholder="mdi:clipboard-check-outline"></label>
-      <fieldset><legend>Family illustrations</legend><div class="fc-errand-icon-choices">
-        ${Object.entries(FAMILY_ERRAND_ICONS).map(([id, item]) => `<button type="button" class="fc-errand-icon-choice"
+      <fieldset><legend>${this._escape(title)}</legend><div class="fc-errand-icon-choices">
+        ${Object.entries(icons).map(([id, item]) => `<button type="button" class="fc-errand-icon-choice"
           data-icon="${id}" aria-label="${item.label}" aria-pressed="${icon === id}">
           ${this._errandIconHtml(id)}<span>${item.label}</span>
         </button>`).join("")}
@@ -1532,11 +1610,11 @@ class FamilyCalendarCard extends HTMLElement {
       picker = document.createElement("ha-form");
       picker.hass = this._hass;
       picker.schema = [{ name: "icon", selector: { icon: {} } }];
-      picker.data = { icon: Object.hasOwn(FAMILY_ERRAND_ICONS, input.value) ? "" : input.value };
+      picker.data = { icon: Object.hasOwn(icons, input.value) ? "" : input.value };
       picker.computeLabel = () => "Icon";
       picker.addEventListener("value-changed", (event) => {
         const selected = event.detail.value.icon || "";
-        if (selected || !Object.hasOwn(FAMILY_ERRAND_ICONS, input.value)) input.value = selected;
+        if (selected || !Object.hasOwn(icons, input.value)) input.value = selected;
         updateSelection();
       });
       input.type = "hidden";
@@ -1580,7 +1658,7 @@ class FamilyCalendarCard extends HTMLElement {
       </form>
     `);
     const form = body.querySelector("form");
-    void this._mountErrandIconPicker(form, reward?.icon ?? "");
+    void this._mountErrandIconPicker(form, reward?.icon ?? "", FAMILY_REWARD_ICONS, "Reward illustrations");
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       const args = {
@@ -1591,6 +1669,22 @@ class FamilyCalendarCard extends HTMLElement {
       if (reward) args.id = reward.id;
       if (await this._applyErrand("save_reward", args)) this._showRewards();
     });
+  }
+
+  _starBalance(personId) {
+    return (this._errandsState?.transactions || [])
+      .filter((item) => item.person_id === personId)
+      .reduce((sum, item) => sum + item.amount, 0);
+  }
+
+  _confirmNegativeBalance(personId, stars) {
+    const resultingBalance = this._starBalance(personId) - stars;
+    if (resultingBalance >= 0) return true;
+    const person = this._errandsState.people.find((item) => item.id === personId);
+    const calendar = this._calendarList.find((item) => item.entity_id === person?.calendar_entity);
+    return window.confirm(
+      `${calendar?.name || "This person"} would have a balance of ${resultingBalance} stars. Confirm this deduction?`
+    );
   }
 
   _showErrandDeduction(person) {
@@ -1607,7 +1701,7 @@ class FamilyCalendarCard extends HTMLElement {
         <button type="submit">Confirm reward</button>
       </form>` : "<p>No saved rewards yet.</p>"}
       <h4>Other reason</h4>
-      <p>Stars can be deducted even when this makes the balance negative.</p>
+      <p>Any deduction that would make the balance negative needs confirmation.</p>
       <form class="fc-errand-form" id="fc-deduct-form">
         <label>Stars <input name="stars" type="number" min="1" max="1000000" required value="1"></label>
         <label>Reason <input name="reason" required maxlength="200"></label>
@@ -1619,18 +1713,27 @@ class FamilyCalendarCard extends HTMLElement {
       event.preventDefault();
       const selectedReward = redeem.querySelector('[name="reward"]:checked');
       if (!selectedReward) return;
+      const reward = rewards.find((item) => item.id === selectedReward.value);
+      if (!reward) return;
+      const confirmNegative = this._starBalance(person.id) - reward.stars < 0;
+      if (confirmNegative && !this._confirmNegativeBalance(person.id, reward.stars)) return;
       if (await this._applyErrand("redeem_reward", {
         person_id: person.id,
         reward_id: selectedReward.value,
+        confirm_negative: confirmNegative,
       })) this._closeModal();
     });
     const form = body.querySelector("#fc-deduct-form");
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      const stars = Number(form.querySelector('[name="stars"]').value);
+      const confirmNegative = this._starBalance(person.id) - stars < 0;
+      if (confirmNegative && !this._confirmNegativeBalance(person.id, stars)) return;
       if (await this._applyErrand("deduct", {
         person_id: person.id,
-        stars: Number(form.querySelector('[name="stars"]').value),
+        stars,
         reason: form.querySelector('[name="reason"]').value,
+        confirm_negative: confirmNegative,
       })) this._closeModal();
     });
   }
@@ -1670,9 +1773,15 @@ class FamilyCalendarCard extends HTMLElement {
       const balance = person
         ? this._errandsState.transactions.filter((item) => item.person_id === person.id).reduce((sum, item) => sum + item.amount, 0)
         : null;
+      const label = balance === null ? cal.person : `${cal.person}, ${balance} stars`;
       html += `
-        <button class="fc-toggle ${!this._errandsView && isHidden ? "fc-toggle--off" : ""} ${this._errandsView && person?.id === this._errandsPerson ? "fc-toggle--selected" : ""} ${this._config.button_size === "large" ? "fc-toggle--large" : ""}" data-entity="${this._escapeAttr(cal.entity)}" style="--fc-toggle-color:${this._escapeAttr(cal.color)}">
-          <span class="fc-toggle-dot"></span>${this._escape(cal.person)}${balance === null ? "" : ` <span aria-label="${balance} stars">★ ${balance}</span>`}
+      <button class="fc-toggle ${!this._errandsView && isHidden ? "fc-toggle--off" : ""} ${this._errandsView && person?.id === this._errandsPerson ? "fc-toggle--selected" : ""} ${this._config.button_size === "large" ? "fc-toggle--large" : ""}" data-entity="${this._escapeAttr(cal.entity)}" style="--fc-toggle-color:${this._escapeAttr(cal.color)}"
+        aria-label="${this._escapeAttr(label)}" title="${this._escapeAttr(label)}"
+        aria-pressed="${this._errandsView ? person?.id === this._errandsPerson : !isHidden}">
+          <span class="fc-toggle-dot"></span>
+          <ha-icon class="fc-toggle-person-icon" icon="${person ? "mdi:account" : "mdi:calendar"}" aria-hidden="true"></ha-icon>
+          <span class="fc-toggle-label">${this._escape(cal.person)}</span>
+          ${balance === null ? "" : `<span class="fc-toggle-balance" aria-label="${balance} stars">★ ${balance}</span>`}
         </button>
       `;
       i += 1;
@@ -1705,7 +1814,13 @@ class FamilyCalendarCard extends HTMLElement {
   }
 
   _visibleEvents(events) {
-    return events.filter((ev) => !this._hiddenList.includes(ev.calendar_entity));
+    return events.filter((ev) => {
+      if (!ev.affected_people_assigned) return !this._hiddenList.includes(ev.calendar_entity);
+      return (ev.affected_people_entity_ids || []).some(
+        (entityId) =>
+          this._calendarList.some((calendar) => calendar.entity_id === entityId) && !this._hiddenList.includes(entityId)
+      );
+    });
   }
 
   _dateToISO(d) {
@@ -2311,6 +2426,7 @@ FamilyCalendarCard.styles = `
     background: var(--card-background-color, #fff);
     padding: 12px;
     overflow-x: auto;
+    container-type: inline-size;
   }
   [hidden] { display: none !important; }
   .fc-mode-btn, .fc-errands button, .fc-errand-form button, #fc-errand-recovery button,
@@ -2331,12 +2447,28 @@ FamilyCalendarCard.styles = `
     align-items: center;
     gap: 8px;
   }
+  .fc-errand-icon-action {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .fc-errand-icon-action ha-icon { --mdc-icon-size: 20px; }
   .fc-errand-toolbar strong { flex: 1; min-width: 150px; }
   .fc-errand-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
     gap: 10px;
     margin: 12px 0;
+  }
+  .fc-errand-grid--fixed {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+  .fc-errand-grid--fixed .fc-errand-tile {
+    flex: 0 0 min(var(--fc-errand-tile-width), 100%);
+    width: min(var(--fc-errand-tile-width), 100%);
   }
   .fc-errand-tile {
     display: flex;
@@ -2355,8 +2487,8 @@ FamilyCalendarCard.styles = `
   .fc-errand-stars-high { background: #ffebbc; }
   .fc-errand-content { display: flex; align-items: center; gap: 8px; }
   .fc-errand-text { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 8px; overflow-wrap: anywhere; }
-  .fc-errand-icon { --mdc-icon-size: 48px; flex-shrink: 0; }
-  svg.fc-errand-icon { width: 48px; height: 48px; }
+  .fc-errand-icon { --mdc-icon-size: 5.5em; width: 5.5em; height: 5.5em; flex-shrink: 0; }
+  svg.fc-errand-icon { width: 5.5em; height: 5.5em; }
   .fc-errand-icon-choices { display: flex; flex-wrap: wrap; gap: 8px; }
   .fc-errand-icon-choice { display: flex; flex-direction: column; align-items: center; gap: 4px; max-width: 120px; }
   .fc-errand-icon-choice[aria-pressed="true"] { outline: 3px solid var(--primary-color, #03a9f4); }
@@ -2392,6 +2524,24 @@ FamilyCalendarCard.styles = `
     align-items: center;
     gap: 8px;
     min-width: 0;
+  }
+  .fc-errand-pending-rewards {
+    margin: 12px 0;
+  }
+  .fc-errand-reward-request {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--fc-hairline);
+  }
+  .fc-errand-reward-request .fc-reward-row-content > span:last-child {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    overflow-wrap: anywhere;
   }
   .fc-reward-icon {
     --mdc-icon-size: 28px;
@@ -2570,6 +2720,7 @@ FamilyCalendarCard.styles = `
     background: var(--fc-toggle-color, #999);
     flex-shrink: 0;
   }
+  .fc-toggle-person-icon { display: none; --mdc-icon-size: 20px; color: var(--fc-toggle-color, #999); }
   .fc-toggle--large {
     min-height: 44px;
     padding: 8px 16px;
@@ -2586,6 +2737,19 @@ FamilyCalendarCard.styles = `
   .fc-toggle--off .fc-toggle-dot {
     background: transparent;
     box-shadow: inset 0 0 0 2px var(--fc-toggle-color, #999);
+  }
+  @container (max-width: 480px) {
+    .fc-toggle {
+      justify-content: center;
+      min-width: 44px;
+      min-height: 44px;
+      padding: 8px;
+    }
+    .fc-toggle-dot, .fc-toggle-label, .fc-toggle-balance, .fc-action-label { display: none; }
+    .fc-toggle-person-icon { display: block; }
+    .fc-errand-icon-action { width: 44px; min-width: 44px; padding: 8px; }
+    .fc-errand-icon-action ha-icon { --mdc-icon-size: 22px; }
+    .fc-errand-toolbar strong { min-width: 0; }
   }
   .fc-footer {
     text-align: right;
@@ -3290,11 +3454,12 @@ class FamilyCalendarCardEditor extends HTMLElement {
     this._field(container, label, input, description);
   }
 
-  _numberField(container, label, key, min, description) {
+  _numberField(container, label, key, min, description, max = null) {
     const input = this._input(this._config[key]);
     input.type = "number";
     input.step = "1";
     if (min !== null) input.min = String(min);
+    if (max !== null) input.max = String(max);
     input.addEventListener("change", () => {
       if (!input.reportValidity()) return;
       this._setOption(key, input.value === "" ? "" : Number(input.value));
@@ -3548,6 +3713,14 @@ class FamilyCalendarCardEditor extends HTMLElement {
     this._numberField(general, "Timeline start hour", "start_hour", null);
     this._numberField(general, "Timeline end hour", "end_hour", null);
     this._numberField(general, "Timeline hour height (pixels)", "hour_height", null);
+    this._numberField(
+      general,
+      "Errand tile width (px)",
+      "errand_tile_width",
+      160,
+      "Leave empty to size tiles to the available space.",
+      360
+    );
     this._select(general, "Theme", "theme", [
       ["", "Use integration default"],
       ["system", "System"],

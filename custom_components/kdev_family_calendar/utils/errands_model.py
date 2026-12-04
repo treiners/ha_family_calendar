@@ -30,7 +30,15 @@ COMMAND_SCHEMAS = {
     "delete_template": vol.Schema({vol.Required("id"): _ID}),
     "save_reward": vol.Schema({vol.Optional("id"): _ID, **_TASK_FIELDS}),
     "delete_reward": vol.Schema({vol.Required("id"): _ID}),
-    "redeem_reward": vol.Schema({vol.Required("person_id"): _ID, vol.Required("reward_id"): _ID}),
+    "redeem_reward": vol.Schema(
+        {
+            vol.Required("person_id"): _ID,
+            vol.Required("reward_id"): _ID,
+            vol.Optional("confirm_negative", default=False): bool,
+        }
+    ),
+    "fulfill_reward": vol.Schema({vol.Required("id"): _ID}),
+    "cancel_reward": vol.Schema({vol.Required("id"): _ID}),
     "assign": vol.Schema(
         {
             **_TASK_FIELDS,
@@ -52,7 +60,12 @@ COMMAND_SCHEMAS = {
     "approve": vol.Schema({vol.Required("id"): _ID}),
     "undo_completion": vol.Schema({vol.Required("id"): _ID}),
     "deduct": vol.Schema(
-        {vol.Required("person_id"): _ID, vol.Required("stars"): _STARS, vol.Required("reason"): _NAME}
+        {
+            vol.Required("person_id"): _ID,
+            vol.Required("stars"): _STARS,
+            vol.Required("reason"): _NAME,
+            vol.Optional("confirm_negative", default=False): bool,
+        }
     ),
     "undo_deduction": vol.Schema({vol.Required("id"): _ID}),
 }
@@ -92,6 +105,13 @@ def _transaction(
             "created_at": now,
         }
     )
+
+
+def _require_negative_balance_confirmation(state: dict[str, Any], person_id: str, stars: int, confirmed: bool) -> None:
+    balance = sum(item["amount"] for item in state["transactions"] if item["person_id"] == person_id)
+    resulting_balance = balance - stars
+    if resulting_balance < 0 and not confirmed:
+        raise ValueError(f"Confirmation required: this would leave a balance of {resulting_balance} stars.")
 
 
 def _occurrence(assignment: dict[str, Any], day: str | None) -> dict[str, Any]:
@@ -167,9 +187,51 @@ def _apply_reward(state: dict[str, Any], command: str, args: dict[str, Any], now
     elif command == "delete_reward":
         state["rewards"].remove(_find(state["rewards"], args["id"]))
     else:
-        _find(state["people"], args["person_id"])
+        person_id = args["person_id"]
+        _find(state["people"], person_id)
         reward = _find(state["rewards"], args["reward_id"])
-        _transaction(state, args["person_id"], -reward["stars"], "deduction", "", reward["name"], now)
+        _require_negative_balance_confirmation(
+            state,
+            person_id,
+            reward["stars"],
+            args["confirm_negative"],
+        )
+        request_id = uuid4().hex
+        state["reward_requests"].append(
+            {
+                "id": request_id,
+                "person_id": person_id,
+                "reward_id": reward["id"],
+                "name": reward["name"],
+                "stars": reward["stars"],
+                "icon": reward.get("icon"),
+                "status": "pending",
+                "requested_at": now,
+                "resolved_at": None,
+            }
+        )
+        _transaction(state, person_id, -reward["stars"], "reward_deduction", request_id, reward["name"], now)
+
+
+def _update_reward_request(state: dict[str, Any], command: str, item_id: str, now: str) -> None:
+    request = _find(state["reward_requests"], item_id)
+    if request["status"] != "pending":
+        raise ValueError("Reward request is no longer pending.")
+    if command == "fulfill_reward":
+        request["status"] = "fulfilled"
+        request["resolved_at"] = now
+        return
+    request["status"] = "cancelled"
+    request["resolved_at"] = now
+    _transaction(
+        state,
+        request["person_id"],
+        request["stars"],
+        "reward_refund",
+        request["id"],
+        request["name"],
+        now,
+    )
 
 
 def _apply_template(state: dict[str, Any], command: str, args: dict[str, Any]) -> None:
@@ -193,6 +255,8 @@ def apply_command(state: dict[str, Any], command: str, raw: dict[str, Any], toda
         _apply_template(state, command, args)
     elif command in ("save_reward", "delete_reward", "redeem_reward"):
         _apply_reward(state, command, args, now)
+    elif command in ("fulfill_reward", "cancel_reward"):
+        _update_reward_request(state, command, args["id"], now)
     elif command == "assign":
         validate_schedule(args["schedule"], args["due_date"])
         if len(set(args["person_ids"])) != len(args["person_ids"]):
@@ -248,6 +312,12 @@ def apply_command(state: dict[str, Any], command: str, raw: dict[str, Any], toda
         _update_completion(state, command, args["id"], today, now)
     elif command == "deduct":
         _find(state["people"], args["person_id"])
+        _require_negative_balance_confirmation(
+            state,
+            args["person_id"],
+            args["stars"],
+            args["confirm_negative"],
+        )
         _transaction(state, args["person_id"], -args["stars"], "deduction", "", args["reason"], now)
     elif command == "undo_deduction":
         transaction = _find(state["transactions"], args["id"])
