@@ -144,6 +144,15 @@ test("optional settings can be set and cleared without altering other configurat
   size.value = "large";
   size.trigger("change");
   assert.equal(editor.lastEvent.detail.config.button_size, "large");
+  const tileWidth = field(editor, "Errand tile width (px)");
+  assert.equal(tileWidth.min, "160");
+  assert.equal(tileWidth.max, "360");
+  tileWidth.value = "280";
+  tileWidth.trigger("change");
+  assert.equal(editor.lastEvent.detail.config.errand_tile_width, 280);
+  tileWidth.value = "";
+  tileWidth.trigger("change");
+  assert.equal(Object.hasOwn(editor.lastEvent.detail.config, "errand_tile_width"), false);
   const firstDay = field(editor, "First day shown");
   firstDay.value = "sunday";
   firstDay.trigger("change");
@@ -169,6 +178,7 @@ test("the editor exposes every scalar card option", () => {
     "Timeline hour height (pixels)",
     "Theme",
     "Family button size",
+    "Errand tile width (px)",
   ]) {
     assert.ok(field(editor, label));
   }

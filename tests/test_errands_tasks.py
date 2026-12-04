@@ -109,7 +109,16 @@ async def test_task_approval_deductions_and_corrections(
         operation_id=uuid4().hex,
     )
     assert not duplicate["success"]
-    state = await _apply(ws, init_integration, state, "deduct", person_id=person, stars=5, reason="Reward")
+    state = await _apply(
+        ws,
+        init_integration,
+        state,
+        "deduct",
+        person_id=person,
+        stars=5,
+        reason="Reward",
+        confirm_negative=True,
+    )
     assert sum(item["amount"] for item in state["transactions"]) == -2
     state = await _apply(ws, init_integration, state, "undo_completion", id=task)
     assert sum(item["amount"] for item in state["transactions"]) == -5
@@ -118,6 +127,62 @@ async def test_task_approval_deductions_and_corrections(
     assert await hass.config_entries.async_unload(init_integration.entry_id)
     assert await hass.config_entries.async_setup(init_integration.entry_id)
     assert (await _call(ws, init_integration, "get"))["result"] == state
+
+
+async def test_negative_deduction_requires_confirmation_only_below_zero(
+    init_integration: MockConfigEntry, hass_ws_client: WebSocketGenerator
+) -> None:
+    """Allow a deduction to zero, but reject unconfirmed negative balances."""
+    ws = await hass_ws_client()
+    state = (
+        await _call(
+            ws,
+            init_integration,
+            "set_person",
+            calendar_entity="calendar.mock_calendar",
+            approval_required=False,
+            revision=0,
+        )
+    )["result"]
+    person = state["people"][0]["id"]
+    state = await _apply(
+        ws,
+        init_integration,
+        state,
+        "assign",
+        name="Tidy",
+        stars=1,
+        person_ids=[person],
+        schedule={"kind": "once", "weekdays": []},
+    )
+    state = await _apply(ws, init_integration, state, "complete", id=state["occurrences"][0]["id"])
+    state = await _apply(ws, init_integration, state, "deduct", person_id=person, stars=1, reason="Snack")
+    assert sum(item["amount"] for item in state["transactions"]) == 0
+
+    rejected = await _call(
+        ws,
+        init_integration,
+        "apply",
+        command="deduct",
+        args={"person_id": person, "stars": 1, "reason": "Snack"},
+        revision=state["revision"],
+        operation_id=uuid4().hex,
+    )
+    assert rejected["error"]["code"] == "errands_conflict"
+    assert "balance of -1 stars" in rejected["error"]["message"]
+    assert sum(item["amount"] for item in (await _call(ws, init_integration, "get"))["result"]["transactions"]) == 0
+
+    state = await _apply(
+        ws,
+        init_integration,
+        state,
+        "deduct",
+        person_id=person,
+        stars=1,
+        reason="Snack",
+        confirm_negative=True,
+    )
+    assert sum(item["amount"] for item in state["transactions"]) == -1
 
 
 async def test_errand_icons_persist_and_follow_open_occurrences(
@@ -230,10 +295,10 @@ async def test_rewards_are_shared_fixed_and_history_survives_edits(
         "save_reward",
         name="30 min TV",
         stars=5,
-        icon="mdi:television-classic",
+        icon="family_calendar_reward:tv_hour",
     )
     reward_id = state["rewards"][0]["id"]
-    assert state["rewards"][0]["icon"] == "mdi:television-classic"
+    assert state["rewards"][0]["icon"] == "family_calendar_reward:tv_hour"
     assert await hass.config_entries.async_unload(init_integration.entry_id)
     assert await hass.config_entries.async_setup(init_integration.entry_id)
     assert (await _call(ws, init_integration, "get"))["result"] == state
@@ -271,21 +336,102 @@ async def test_rewards_are_shared_fixed_and_history_survives_edits(
         operation_id=uuid4().hex,
     )
     assert not tampered["success"]
+    unconfirmed = await _call(
+        ws,
+        init_integration,
+        "apply",
+        command="redeem_reward",
+        args={"person_id": person, "reward_id": reward_id},
+        revision=state["revision"],
+        operation_id=uuid4().hex,
+    )
+    assert unconfirmed["error"]["code"] == "errands_conflict"
+    assert "balance of -8 stars" in unconfirmed["error"]["message"]
     request = {
         "command": "redeem_reward",
-        "args": {"person_id": person, "reward_id": reward_id},
+        "args": {"person_id": person, "reward_id": reward_id, "confirm_negative": True},
         "revision": state["revision"],
         "operation_id": uuid4().hex,
     }
     state = (await _call(ws, init_integration, "apply", **request))["result"]
     assert (await _call(ws, init_integration, "apply", **request))["result"] == state
     transaction = state["transactions"][0]
-    assert (transaction["reason"], transaction["amount"]) == ("New book", -8)
+    assert state["reward_requests"][0]["icon"] == "mdi:book-open-page-variant"
+    assert (transaction["reason"], transaction["amount"], transaction["kind"]) == (
+        "New book",
+        -8,
+        "reward_deduction",
+    )
+    request_id = state["reward_requests"][0]["id"]
     state = await _apply(ws, init_integration, state, "delete_reward", id=reward_id)
     assert state["rewards"] == []
     assert state["transactions"][0] == transaction
-    state = await _apply(ws, init_integration, state, "undo_deduction", id=transaction["id"])
+    state = await _apply(ws, init_integration, state, "cancel_reward", id=request_id)
+    assert state["reward_requests"][0]["status"] == "cancelled"
+    assert state["transactions"][1]["kind"] == "reward_refund"
     assert sum(item["amount"] for item in state["transactions"]) == 0
+    duplicate_refund = await _call(
+        ws,
+        init_integration,
+        "apply",
+        command="cancel_reward",
+        args={"id": request_id},
+        revision=state["revision"],
+        operation_id=uuid4().hex,
+    )
+    assert duplicate_refund["error"]["code"] == "errands_conflict"
+    assert not duplicate_refund["success"]
+    assert sum(item["amount"] for item in (await _call(ws, init_integration, "get"))["result"]["transactions"]) == 0
+    assert await hass.config_entries.async_unload(init_integration.entry_id)
+    assert await hass.config_entries.async_setup(init_integration.entry_id)
+    assert (await _call(ws, init_integration, "get"))["result"] == state
+
+
+async def test_reward_requests_can_be_fulfilled_once_and_survive_reload(
+    hass: HomeAssistant, init_integration: MockConfigEntry, hass_ws_client: WebSocketGenerator
+) -> None:
+    """Fulfillment changes the request once without refunding its stars."""
+    ws = await hass_ws_client()
+    state = (
+        await _call(
+            ws,
+            init_integration,
+            "set_person",
+            calendar_entity="calendar.mock_calendar",
+            approval_required=False,
+            revision=0,
+        )
+    )["result"]
+    person = state["people"][0]["id"]
+    state = await _apply(ws, init_integration, state, "save_reward", name="Book", stars=3)
+    state = await _apply(
+        ws,
+        init_integration,
+        state,
+        "redeem_reward",
+        person_id=person,
+        reward_id=state["rewards"][0]["id"],
+        confirm_negative=True,
+    )
+    request_id = state["reward_requests"][0]["id"]
+    assert state["reward_requests"][0]["status"] == "pending"
+    assert sum(item["amount"] for item in state["transactions"]) == -3
+
+    state = await _apply(ws, init_integration, state, "fulfill_reward", id=request_id)
+    assert state["reward_requests"][0]["status"] == "fulfilled"
+    assert state["reward_requests"][0]["resolved_at"] is not None
+    assert sum(item["amount"] for item in state["transactions"]) == -3
+    duplicate = await _call(
+        ws,
+        init_integration,
+        "apply",
+        command="fulfill_reward",
+        args={"id": request_id},
+        revision=state["revision"],
+        operation_id=uuid4().hex,
+    )
+    assert duplicate["error"]["code"] == "errands_conflict"
+
     assert await hass.config_entries.async_unload(init_integration.entry_id)
     assert await hass.config_entries.async_setup(init_integration.entry_id)
     assert (await _call(ws, init_integration, "get"))["result"] == state
@@ -308,7 +454,12 @@ async def test_deduction_retry_is_idempotent(
     )["result"]
     fields = {
         "command": "deduct",
-        "args": {"person_id": state["people"][0]["id"], "stars": 2, "reason": "Reward"},
+        "args": {
+            "person_id": state["people"][0]["id"],
+            "stars": 2,
+            "reason": "Reward",
+            "confirm_negative": True,
+        },
         "revision": state["revision"],
         "operation_id": uuid4().hex,
     }
@@ -337,7 +488,12 @@ async def test_concurrent_retries_apply_once(
     )["result"]
     fields = {
         "command": "deduct",
-        "args": {"person_id": state["people"][0]["id"], "stars": 2, "reason": "Reward"},
+        "args": {
+            "person_id": state["people"][0]["id"],
+            "stars": 2,
+            "reason": "Reward",
+            "confirm_negative": True,
+        },
         "revision": state["revision"],
         "operation_id": uuid4().hex,
     }
@@ -450,6 +606,8 @@ async def test_manager_and_family_member_permissions(
         "delete_template",
         "save_reward",
         "delete_reward",
+        "fulfill_reward",
+        "cancel_reward",
         "assign",
         "edit_assignment",
         "delete_assignment",
@@ -479,9 +637,24 @@ async def test_manager_and_family_member_permissions(
     state = await _apply(manager_ws, config_entry, state, "approve", id=task)
     state = await _apply(manager_ws, config_entry, state, "save_reward", name="TV", stars=3)
     state = await _apply(
-        child_ws, config_entry, state, "redeem_reward", person_id=person, reward_id=state["rewards"][0]["id"]
+        child_ws,
+        config_entry,
+        state,
+        "redeem_reward",
+        person_id=person,
+        reward_id=state["rewards"][0]["id"],
+        confirm_negative=True,
     )
-    state = await _apply(child_ws, config_entry, state, "deduct", person_id=person, stars=1, reason="Reward")
+    state = await _apply(
+        child_ws,
+        config_entry,
+        state,
+        "deduct",
+        person_id=person,
+        stars=1,
+        reason="Reward",
+        confirm_negative=True,
+    )
     assert sum(item["amount"] for item in state["transactions"]) == -2
     hass.config_entries.async_update_entry(config_entry, options={**config_entry.options, CONF_ERRAND_MANAGERS: []})
     await hass.async_block_till_done()

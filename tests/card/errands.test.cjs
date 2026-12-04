@@ -33,7 +33,7 @@ function setup() {
     crypto: webcrypto,
     Uint8Array,
     CSS: { supports: (_property, value) => ["#202020", "#00ff00", "red"].includes(value) },
-    window: {},
+    window: { confirm: () => true },
     localStorage: { getItem: () => null },
     customElements: {
       get: (name) => elements.get(name),
@@ -201,6 +201,66 @@ test("tiles show pending actions, escaped names and only selected calendars", ()
   assert.equal(controls.get("#fc-week").hidden, false);
 });
 
+test("errand controls are icon-ready and fixed tile width remains an optional card setting", () => {
+  const { card, controls } = setup();
+  card._errandsState = snapshot();
+  card._errandsView = true;
+  card._renderErrands();
+  let html = controls.get("#fc-errands").innerHTML;
+  assert.match(html, /aria-label="People"/);
+  assert.match(html, /aria-label="Use stars"/);
+  assert.match(html, /data-action="complete"[^>]*aria-label="Done"/);
+  assert.match(html, /class="fc-errand-grid"/);
+  assert.doesNotMatch(html, /fc-errand-grid--fixed/);
+  assert.match(card.constructor.styles, /@container \(max-width: 480px\)/);
+  assert.match(card.constructor.styles, /\.fc-toggle-dot, \.fc-toggle-label, \.fc-toggle-balance, \.fc-action-label \{ display: none; \}/);
+  assert.match(card.constructor.styles, /\.fc-errand-icon \{ --mdc-icon-size: 5\.5em; width: 5\.5em; height: 5\.5em;/);
+
+  card._calendarList = [{ entity_id: "calendar.family", name: "Family", color: "#123456" }];
+  card._renderToggles();
+  assert.match(controls.get("#fc-toggles").innerHTML, /icon="mdi:account"/);
+  assert.match(controls.get("#fc-toggles").innerHTML, /aria-label="Family, 0 stars"/);
+
+  card._config.errand_tile_width = 280;
+  card._renderErrands();
+  html = controls.get("#fc-errands").innerHTML;
+  assert.match(html, /fc-errand-grid--fixed" style="--fc-errand-tile-width:280px"/);
+  card._config.errand_tile_width = 400;
+  card._renderErrands();
+  assert.doesNotMatch(controls.get("#fc-errands").innerHTML, /fc-errand-grid--fixed/);
+});
+
+test("managers see pending reward requests with fulfillment and refund actions", () => {
+  const { card, controls } = setup();
+  const state = snapshot();
+  state.reward_requests = [
+    {
+      id: "request-1",
+      person_id: "p1",
+      name: "Book",
+      stars: 4,
+      icon: "family_calendar_reward:book",
+      status: "pending",
+      requested_at: "2026-12-04T10:00:00+00:00",
+    },
+  ];
+  card._errandsState = state;
+  card._errandsView = true;
+  card._renderErrands();
+  let html = controls.get("#fc-errands").innerHTML;
+  assert.match(html, /Rewards to fulfill/);
+  assert.match(html, /<strong>Book<\/strong>/);
+  assert.match(html, /data-action="fulfill_reward"[^>]*aria-label="Mark done"/);
+  assert.match(html, /data-action="cancel_reward"[^>]*aria-label="Cancel and refund"/);
+  assert.match(html, /<svg class="fc-reward-icon"/);
+
+  card._errandsCanManage = false;
+  card._renderErrands();
+  html = controls.get("#fc-errands").innerHTML;
+  assert.doesNotMatch(html, /Rewards to fulfill/);
+  assert.doesNotMatch(html, /data-action="(?:fulfill_reward|cancel_reward)"/);
+});
+
 test("errand tile colours follow star bands at every boundary", () => {
   const { card, controls } = setup();
   const state = snapshot();
@@ -356,8 +416,15 @@ test("non-managers can complete and spend but cannot manage or confirm", () => {
   assert.doesNotMatch(controls.get("#fc-errands").innerHTML, /data-action="(?:complete|deduct)"/);
 });
 
-test("saved rewards display fixed prices and submit their identifier, while free text remains available", async () => {
-  const { card } = setup();
+test("saved rewards display fixed prices and confirm deductions that would go negative", async () => {
+  const { card, context } = setup();
+  let confirmCalls = 0;
+  let confirmMessage = "";
+  context.window.confirm = (message) => {
+    confirmCalls++;
+    confirmMessage = message;
+    return true;
+  };
   card._errandsState = {
     ...snapshot(),
     rewards: [
@@ -393,9 +460,17 @@ test("saved rewards display fixed prices and submit their identifier, while free
   assert.equal(submitted[0].command, "redeem_reward");
   assert.equal(submitted[0].reward_id, "r1");
   assert.equal(submitted[0].person_id, "p1");
+  assert.equal(submitted[0].confirm_negative, true);
   assert.equal(submitted[1].command, "deduct");
   assert.equal(submitted[1].stars, 2);
   assert.equal(submitted[1].reason, "Other reward");
+  assert.equal(submitted[1].confirm_negative, true);
+  assert.equal(confirmCalls, 2);
+  assert.match(confirmMessage, /balance of -2 stars/);
+
+  context.window.confirm = () => false;
+  await redeem.callback({ preventDefault() {} });
+  assert.equal(submitted.length, 2);
 });
 
 test("reward management shows escaped names and submits a name and price", async () => {
@@ -434,10 +509,24 @@ test("reward management shows escaped names and submits a name and price", async
   assert.match(html, /icon="mdi:gift-outline"/);
   assert.match(html, /data-action="edit"/);
   assert.match(html, /data-action="delete"/);
-  card._mountErrandIconPicker = async (_form, icon) => { assert.equal(icon, ""); };
+  card._mountErrandIconPicker = async (_form, icon, icons, title) => {
+    assert.equal(icon, "");
+    assert.equal(title, "Reward illustrations");
+    assert.equal(
+      Object.keys(icons).join(","),
+      [
+        "family_calendar_reward:book",
+        "family_calendar_reward:candy",
+        "family_calendar_reward:ice_cream",
+        "family_calendar_reward:ipad_hour",
+        "family_calendar_reward:tv_hour",
+      ].join(",")
+    );
+  };
   card._showRewardForm();
   assert.match(html, /Stars needed/);
   assert.match(html, /fc-errand-icon-picker/);
+  assert.match(card._errandIconHtml("family_calendar_reward:book"), /<svg/);
   let submitted;
   card._applyErrand = async (command, args) => { submitted = { command, ...args }; return false; };
   await form.callback({ preventDefault() {} });

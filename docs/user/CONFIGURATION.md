@@ -61,6 +61,12 @@ For `first_day: sunday` or `first_day: monday`, week view starts on that day in 
 date chosen in the date picker. The arrows move by whole weeks. The month grid starts on the same weekday; with
 `current_day`, it keeps its existing Monday start. Day, 3-day and fixed-length views still start on the chosen date.
 
+### Event visibility
+
+Events assigned to one or more people remain visible while at least one assigned person's calendar is selected on the
+card. They are hidden when all assigned people's calendars are hidden. Events without an explicit assignment continue
+to follow their source calendar's visibility.
+
 ### Family errands and stars
 
 Select **Errands** on the card, then choose **People** to enable errands for the calendars you want to use.
@@ -69,24 +75,31 @@ their calendar from the integration, keeps their tasks and history. Use **People
 previously removed person to a selected calendar.
 
 Managers can use **Rewards** to create, edit or delete shared rewards with a name and a star cost. Under **Use stars**,
-select a reward and confirm it, or enter a one-off reason and amount. A saved reward uses its configured price, and
-past history keeps the original name and cost even if the reward is later edited or deleted.
+select a reward to request it, or enter a one-off reason and amount. Reward requests deduct their configured price
+immediately and appear in that person's errands view for a manager to mark done. Cancelling or refusing a request
+refunds its stars. If a reward request or one-off deduction would make the balance negative, the person must confirm
+the resulting balance before it is saved. Past history keeps the original name and cost even if a reward is later
+edited or deleted.
 
 Use **Add errand** to create a one-off or repeating task for one or more people. The **Library** stores reusable
 ideas; assigning one creates a separate task. An optional due date does not remove a one-off task when it passes.
-Choose an optional icon when creating or editing an errand or library item. Assignments from the library start with
-the library item's icon. Choose from Home Assistant's icons or the built-in family illustrations; select an
-illustration again to clear it. Existing errands without an icon show a default icon.
+Choose an optional icon when creating or editing an errand, library item or reward. Assignments from the library start
+with the library item's icon. Errands and rewards have separate built-in illustration sets; choose from those or Home
+Assistant's icons. Select a built-in illustration again to clear it. Existing items without an icon use a default.
 Unfinished repeating tasks are replaced at the next scheduled occurrence in Home Assistant's time zone.
 Completions waiting for confirmation remain available.
 Errand tiles are green for 1–2 stars, blue for 3–4 stars and yellow for 5 or more stars; the star value remains visible.
+On narrow cards, person and errand controls use icons to save space; their accessible labels remain available. By
+default tiles adapt to the available width. In the card editor, set **Errand tile width (px)** to 160–360 for fixed
+width tiles, or leave it empty for adaptive sizing.
 
 Each person's **Require confirmation** setting determines whether completing an errand awards stars immediately or
 waits for confirmation. Home Assistant administrators can manage and confirm errands. To grant other logins access,
 select them under **Additional errand managers** in the Family Calendar integration settings. All users must still
 have permission to read the family calendars. Users with permission to control all family calendars can complete
 errands and use stars for any family member. Read-only users cannot make changes. Managers also need calendar-control
-permission and can use **History** to correct a completion or deduction. A balance can be negative.
+permission and can use **History** to correct a completion or deduction. A balance may become negative only after the
+person confirms the resulting balance.
 Changes are shared between cards and stored by Home Assistant; include its configuration storage in your backups.
 
 If a save fails, retry the same request or use **Refresh and dismiss** to check the latest shared state before making
