@@ -10,9 +10,11 @@ from custom_components.kdev_family_calendar.const import (
     CONF_CALENDAR_SETTINGS,
     CONF_CALENDAR_TEXT_COLOR,
     CONF_CALENDARS,
-    CONF_DARK_HEADER_COLOR,
+    CONF_DAY_MARKERS,
+    CONF_END_HOUR,
     CONF_ERRAND_MANAGERS,
-    CONF_LIGHT_HEADER_COLOR,
+    CONF_ICON_KEYWORDS,
+    CONF_START_HOUR,
     CONF_WEEKDAY_FONT_SIZE,
     DEFAULT_SETTINGS,
     DOMAIN,
@@ -85,20 +87,38 @@ async def test_options_flow_updates_calendar_settings(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
 ) -> None:
-    """The options flow can update a calendar's label and color."""
+    """The calendar section updates only calendar options."""
+    user = MockUser(name="Parent").add_to_hass(hass)
     config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={
+            **config_entry.options,
+            CONF_DAY_MARKERS: [{"keyword": "redbin", "icon": "mdi:recycle"}],
+            CONF_ERRAND_MANAGERS: [user.id],
+        },
+    )
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
-    assert result["type"] == "form"
+    assert result["type"] == "menu"
+    assert result["menu_options"] == ["calendars", "display_defaults", "markers", "errand_access"]
 
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {
-            **DEFAULT_SETTINGS,
-            CONF_CALENDARS: ["calendar.mock_calendar"],
-            CONF_WEEKDAY_FONT_SIZE: 20,
-            CONF_LIGHT_HEADER_COLOR: "#aabbcc",
-            CONF_DARK_HEADER_COLOR: "#123456",
-        },
+        {"next_step_id": "calendars"},
+    )
+    assert result["step_id"] == "calendars"
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_CALENDARS: []},
+    )
+    assert result["type"] == "form"
+    assert result["step_id"] == "calendars"
+    assert result["errors"] == {"base": "invalid_calendars"}
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_CALENDARS: ["calendar.mock_calendar"]},
     )
     assert result["step_id"] == "calendar_settings"
 
@@ -110,37 +130,90 @@ async def test_options_flow_updates_calendar_settings(
         },
     )
 
-    assert result["step_id"] == "markers"
-
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"],
-        {"day_markers": [{"keyword": "redbin", "icon": "mdi:recycle", "color": "#ff0000"}]},
-    )
-
     assert result["type"] == "create_entry"
-    assert result["data"]["day_markers"][0]["keyword"] == "redbin"
-    assert result["data"][CONF_WEEKDAY_FONT_SIZE] == 20
-    assert result["data"][CONF_LIGHT_HEADER_COLOR] == "#aabbcc"
-    assert result["data"][CONF_DARK_HEADER_COLOR] == "#123456"
     assert result["data"][CONF_CALENDAR_SETTINGS]["calendar.mock_calendar"] == {
         CONF_CALENDAR_NAME: "Updated",
         CONF_CALENDAR_COLOR: "#654321",
         CONF_CALENDAR_TEXT_COLOR: "#000000",
     }
+    assert result["data"][CONF_DAY_MARKERS][0]["keyword"] == "redbin"
+    assert result["data"][CONF_ERRAND_MANAGERS] == [user.id]
+
+
+async def test_options_flow_updates_only_display_defaults(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
+    """Display defaults can be changed without replacing other option sections."""
+    user = MockUser(name="Parent").add_to_hass(hass)
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={
+            **config_entry.options,
+            CONF_DAY_MARKERS: [{"keyword": "redbin", "icon": "mdi:recycle"}],
+            CONF_ERRAND_MANAGERS: [user.id],
+        },
+    )
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {"next_step_id": "display_defaults"},
+    )
+    assert result["step_id"] == "display_defaults"
+
+    invalid_defaults = {**DEFAULT_SETTINGS, CONF_START_HOUR: 20, CONF_END_HOUR: 19}
+    result = await hass.config_entries.options.async_configure(result["flow_id"], invalid_defaults)
+    assert result["type"] == "form"
+    assert result["errors"] == {"base": "invalid_hours"}
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {**DEFAULT_SETTINGS, CONF_WEEKDAY_FONT_SIZE: 20},
+    )
+    assert result["type"] == "create_entry"
+    assert result["data"][CONF_WEEKDAY_FONT_SIZE] == 20
+    assert result["data"][CONF_CALENDARS] == ["calendar.mock_calendar"]
+    assert result["data"][CONF_CALENDAR_SETTINGS]["calendar.mock_calendar"][CONF_CALENDAR_NAME] == "Home"
+    assert result["data"][CONF_DAY_MARKERS][0]["keyword"] == "redbin"
+    assert result["data"][CONF_ERRAND_MANAGERS] == [user.id]
+
+
+async def test_options_flow_updates_markers_without_replacing_errand_access(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+) -> None:
+    """The markers section leaves errand access and calendar settings untouched."""
+    user = MockUser(name="Parent").add_to_hass(hass)
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={**config_entry.options, CONF_ERRAND_MANAGERS: [user.id]},
+    )
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {"next_step_id": "markers"})
+    assert result["step_id"] == "markers"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_DAY_MARKERS: [{"keyword": "redbin", "icon": "mdi:recycle", "color": "#ff0000"}]},
+    )
+
+    assert result["type"] == "create_entry"
+    assert result["data"][CONF_DAY_MARKERS][0]["keyword"] == "redbin"
+    assert result["data"][CONF_ICON_KEYWORDS] == []
+    assert result["data"][CONF_ERRAND_MANAGERS] == [user.id]
+    assert result["data"][CONF_CALENDARS] == ["calendar.mock_calendar"]
 
 
 async def test_options_flow_selects_errand_managers(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
-    """Keep selected login IDs in the integration options."""
+    """The errand access section keeps selected Home Assistant user IDs."""
     user = MockUser(name="Parent").add_to_hass(hass)
     config_entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(config_entry.entry_id)
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {**DEFAULT_SETTINGS, CONF_CALENDARS: ["calendar.mock_calendar"], CONF_ERRAND_MANAGERS: [user.id]},
+        {"next_step_id": "errand_access"},
     )
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_CALENDAR_NAME: "Home", CONF_CALENDAR_COLOR: "#123456"}
-    )
-    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "errand_access"
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {CONF_ERRAND_MANAGERS: [user.id]})
+
     assert result["type"] == "create_entry"
     assert result["data"][CONF_ERRAND_MANAGERS] == [user.id]
+    assert result["data"][CONF_CALENDARS] == ["calendar.mock_calendar"]

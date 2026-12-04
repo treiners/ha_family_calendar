@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import voluptuous as vol
 
-from custom_components.kdev_family_calendar.const import DOMAIN
+from custom_components.kdev_family_calendar.const import DOMAIN, LOGGER
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import CoreState, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -31,12 +31,13 @@ _PERSON_SCHEMA = vol.Schema(
         vol.Optional("enabled", default=True): bool,
     }
 )
+_STORED_ICON = object
 _TEMPLATE_SCHEMA = vol.Schema(
     {
         vol.Required("id"): str,
         vol.Required("name"): str,
         vol.Required("stars"): vol.All(int, vol.Range(min=1)),
-        vol.Optional("icon"): ICON,
+        vol.Optional("icon"): _STORED_ICON,
     }
 )
 _ASSIGNMENT_SCHEMA = vol.Schema(
@@ -45,7 +46,7 @@ _ASSIGNMENT_SCHEMA = vol.Schema(
         vol.Required("person_id"): str,
         vol.Required("name"): str,
         vol.Required("stars"): vol.All(int, vol.Range(min=1)),
-        vol.Optional("icon"): ICON,
+        vol.Optional("icon"): _STORED_ICON,
         vol.Required("schedule"): {
             vol.Required("kind"): vol.In(("once", "daily", "weekly")),
             vol.Required("weekdays"): [vol.All(int, vol.Range(min=0, max=6))],
@@ -62,7 +63,7 @@ _OCCURRENCE_SCHEMA = vol.Schema(
         vol.Required("person_id"): str,
         vol.Required("name"): str,
         vol.Required("stars"): vol.All(int, vol.Range(min=1)),
-        vol.Optional("icon"): ICON,
+        vol.Optional("icon"): _STORED_ICON,
         vol.Required("day"): vol.Any(None, str),
         vol.Required("status"): vol.In(("open", "pending", "completed", "missed", "cancelled")),
     }
@@ -89,6 +90,7 @@ _STATE_SCHEMA = vol.Schema(
                     vol.Required("id"): str,
                     vol.Required("name"): str,
                     vol.Required("stars"): vol.All(int, vol.Range(min=1)),
+                    vol.Optional("icon"): _STORED_ICON,
                 }
             )
         ],
@@ -134,6 +136,15 @@ class KdevFamilyCalendarErrandsStore:
                 raise ValueError("Errands storage could not be loaded; restore it from a backup.")
             return
         self._state = cast("dict[str, Any]", _STATE_SCHEMA(data))
+        for collection in ("templates", "rewards", "assignments", "occurrences"):
+            for item in self._state[collection]:
+                if "icon" not in item:
+                    continue
+                try:
+                    item["icon"] = ICON(item["icon"])
+                except vol.Invalid:
+                    LOGGER.warning("Ignoring invalid saved icon in errands %s record %s", collection, item["id"])
+                    item["icon"] = None
         people = self._state["people"]
         if len({person["id"] for person in people}) != len(people):
             raise ValueError("Errands storage contains duplicate person IDs.")

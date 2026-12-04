@@ -12,6 +12,7 @@ from custom_components.kdev_family_calendar.const import CONF_CALENDARS, CONF_ER
 from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.auth.models import Credentials
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
 
 # Home Assistant's HTTP middleware assigns a string key to aiohttp's request.
 pytestmark = pytest.mark.filterwarnings(
@@ -32,6 +33,41 @@ async def _apply(
     )
     assert result["success"], result
     return result["result"]
+
+
+async def test_invalid_saved_icon_does_not_disable_errands(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Keep errands available when an old template contains an invalid icon."""
+    stored = Store(
+        hass,
+        1,
+        f"{DOMAIN}.errands.{config_entry.entry_id}",
+        private=True,
+        atomic_writes=True,
+    )
+    await stored.async_save(
+        {
+            "revision": 1,
+            "people": [],
+            "templates": [{"id": "template-1", "name": "Homework", "stars": 2, "icon": "homework"}],
+            "rewards": [],
+            "assignments": [],
+            "occurrences": [],
+            "transactions": [],
+            "operations": {},
+        }
+    )
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    state = await _call(await hass_ws_client(), config_entry, "get")
+
+    assert state["success"]
+    assert state["result"]["templates"][0]["icon"] is None
 
 
 async def test_task_approval_deductions_and_corrections(
@@ -187,13 +223,34 @@ async def test_rewards_are_shared_fixed_and_history_survives_edits(
         )
     )["result"]
     person = state["people"][0]["id"]
-    state = await _apply(ws, init_integration, state, "save_reward", name="30 min TV", stars=5)
+    state = await _apply(
+        ws,
+        init_integration,
+        state,
+        "save_reward",
+        name="30 min TV",
+        stars=5,
+        icon="mdi:television-classic",
+    )
     reward_id = state["rewards"][0]["id"]
+    assert state["rewards"][0]["icon"] == "mdi:television-classic"
     assert await hass.config_entries.async_unload(init_integration.entry_id)
     assert await hass.config_entries.async_setup(init_integration.entry_id)
     assert (await _call(ws, init_integration, "get"))["result"] == state
     stale_revision = state["revision"]
+    state = await _apply(
+        ws,
+        init_integration,
+        state,
+        "save_reward",
+        id=reward_id,
+        name="New book",
+        stars=8,
+        icon="mdi:book-open-page-variant",
+    )
+    assert state["rewards"][0]["icon"] == "mdi:book-open-page-variant"
     state = await _apply(ws, init_integration, state, "save_reward", id=reward_id, name="New book", stars=8)
+    assert state["rewards"][0]["icon"] == "mdi:book-open-page-variant"
     stale = await _call(
         ws,
         init_integration,

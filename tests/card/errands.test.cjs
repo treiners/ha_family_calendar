@@ -358,14 +358,19 @@ test("non-managers can complete and spend but cannot manage or confirm", () => {
 
 test("saved rewards display fixed prices and submit their identifier, while free text remains available", async () => {
   const { card } = setup();
-  card._errandsState = { ...snapshot(), rewards: [{ id: "r1", name: "<Book>", stars: 5 }] };
+  card._errandsState = {
+    ...snapshot(),
+    rewards: [
+      { id: "r1", name: "<Book>", stars: 5, icon: "mdi:book" },
+      { id: "r2", name: "Gift", stars: 2 },
+    ],
+  };
   const submitted = [];
   const forms = new Map();
-  const form = (value) => ({
-    addEventListener: (_event, callback) => { form.callback = callback; },
-    querySelector: () => ({ value }),
-  });
-  const redeem = form("r1");
+  const redeem = {
+    addEventListener: (_event, callback) => { redeem.callback = callback; },
+    querySelector: () => ({ value: "r1" }),
+  };
   const deduct = {
     addEventListener: (_event, callback) => { deduct.callback = callback; },
     querySelector: (selector) => ({ value: selector.includes("stars") ? "2" : "Other reward" }),
@@ -379,9 +384,11 @@ test("saved rewards display fixed prices and submit their identifier, while free
   };
   card._applyErrand = async (command, args) => { submitted.push({ command, ...args }); return false; };
   card._showErrandDeduction({ id: "p1" });
-  assert.match(html, /&lt;Book&gt; · ★ 5/);
+  assert.match(html, /<strong>&lt;Book&gt;<\/strong><span>★ 5<\/span>/);
+  assert.match(html, /icon="mdi:book"/);
+  assert.match(html, /icon="mdi:gift-outline"/);
   assert.match(html, /Other reason/);
-  await form.callback({ preventDefault() {} });
+  await redeem.callback({ preventDefault() {} });
   await deduct.callback({ preventDefault() {} });
   assert.equal(submitted[0].command, "redeem_reward");
   assert.equal(submitted[0].reward_id, "r1");
@@ -393,14 +400,26 @@ test("saved rewards display fixed prices and submit their identifier, while free
 
 test("reward management shows escaped names and submits a name and price", async () => {
   const { card, controls } = setup();
-  card._errandsState = { ...snapshot(), rewards: [{ id: "r1", name: "<Book>", stars: 5 }] };
+  card._errandsState = {
+    ...snapshot(),
+    rewards: [
+      { id: "r1", name: "<Book>", stars: 5, icon: "mdi:book" },
+      { id: "r2", name: "Gift", stars: 2 },
+    ],
+  };
   card._errandsView = true;
   card._renderErrands();
   assert.match(controls.get("#fc-errands").innerHTML, /data-action="rewards"/);
   let html;
   const form = {
     addEventListener: (_event, callback) => { form.callback = callback; },
-    querySelector: (selector) => ({ value: selector === '[name="name"]' ? "30 min TV" : "4" }),
+    querySelector: (selector) => ({
+      value: selector === '[name="name"]'
+        ? "30 min TV"
+        : selector === '[name="stars"]'
+          ? "4"
+          : "mdi:gift",
+    }),
   };
   card._errandModal = (_title, content) => {
     html = content;
@@ -411,14 +430,19 @@ test("reward management shows escaped names and submits a name and price", async
   };
   card._showRewards();
   assert.match(html, /&lt;Book&gt; · ★ 5/);
+  assert.match(html, /icon="mdi:book"/);
+  assert.match(html, /icon="mdi:gift-outline"/);
   assert.match(html, /data-action="edit"/);
   assert.match(html, /data-action="delete"/);
+  card._mountErrandIconPicker = async (_form, icon) => { assert.equal(icon, ""); };
   card._showRewardForm();
   assert.match(html, /Stars needed/);
+  assert.match(html, /fc-errand-icon-picker/);
   let submitted;
   card._applyErrand = async (command, args) => { submitted = { command, ...args }; return false; };
   await form.callback({ preventDefault() {} });
   assert.equal(submitted.command, "save_reward");
   assert.equal(submitted.name, "30 min TV");
   assert.equal(submitted.stars, 4);
+  assert.equal(submitted.icon, "mdi:gift");
 });
