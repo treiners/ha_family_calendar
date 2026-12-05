@@ -119,7 +119,10 @@ test("event assignments show colored, accessible participants in calendar layout
   card._days = [{ date: "2025-01-01", events: [allDay], in_month: true }];
   card._renderSpaced();
   assert.match(week.innerHTML, /fc-allday-chip[\s\S]*fc-event-people/);
-  assert.match(card.constructor.styles, /\.fc-day-header \{[\s\S]*?position: sticky;/);
+  assert.match(card.constructor.styles, /\.fc-week \{[^}]*overflow-x: auto;/);
+  assert.doesNotMatch(card.constructor.styles, /\.fc-day-header \{[^}]*position: sticky;/);
+  assert.doesNotMatch(card.constructor.styles, /\.fc-month-weekday-label \{[^}]*position: sticky;/);
+  assert.doesNotMatch(card.constructor.styles, /ha-card \{[^}]*overflow-x: auto;/);
   assert.match(card.constructor.styles, /\.fc-event-text \{[\s\S]*?--fc-event-font-size/);
   assert.match(card.constructor.styles, /\.fc-allday-row \{[\s\S]*?border-bottom: 1px solid var\(--fc-hairline\)/);
 });

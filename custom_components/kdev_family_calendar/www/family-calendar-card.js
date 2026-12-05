@@ -2460,7 +2460,6 @@ FamilyCalendarCard.styles = `
   ha-card {
     background: var(--card-background-color, #fff);
     padding: 12px;
-    overflow-x: auto;
     container-type: inline-size;
   }
   [hidden] { display: none !important; }
@@ -2838,6 +2837,10 @@ FamilyCalendarCard.styles = `
     grid-auto-flow: column;
     grid-auto-columns: minmax(150px, 1fr);
     gap: 8px;
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
   }
   /* ---- Month grid layout ---- */
   .fc-week--month {
@@ -2847,9 +2850,6 @@ FamilyCalendarCard.styles = `
     gap: 4px;
   }
   .fc-month-weekday-label {
-    position: sticky;
-    top: 0;
-    z-index: 4;
     text-align: center;
     font-size: var(--fc-weekday-size, 16px);
     font-weight: 600;
@@ -2944,9 +2944,6 @@ FamilyCalendarCard.styles = `
     box-sizing: border-box;
   }
   .fc-day-header {
-    position: sticky;
-    top: 0;
-    z-index: 4;
     display: flex;
     align-items: baseline;
     justify-content: space-between;

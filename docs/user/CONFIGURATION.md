@@ -65,8 +65,9 @@ existing background.
 For `first_day: sunday` or `first_day: monday`, week view starts on that day in the week containing today or the
 date chosen in the date picker. The arrows move by whole weeks. The month grid starts on the same weekday; with
 `current_day`, it keeps its existing Monday start. Day, 3-day and fixed-length views still start on the chosen date.
-Day/date headings stay pinned while scrolling vertically. All-day events are separated from timed events with a
-divider and spacing; month-view all-day entries also show a calendar icon.
+The controls above the calendar stay in place while scrolling horizontally through days. Day/date headings move with
+their columns instead of overlaying the dashboard header. All-day events are separated from timed events with a divider
+and spacing; month-view all-day entries also show a calendar icon.
 
 ### Event visibility
 
