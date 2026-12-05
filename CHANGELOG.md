@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.2](https://github.com/treiners/ha_family_calendar/compare/v0.2.1...v0.2.2) (2026-12-05)
+
+
+### Features
+
+* polish mobile calendar and profile photos ([06a2609](https://github.com/treiners/ha_family_calendar/commit/06a2609dcd3a838702b05c5e781b38322b4cafe8))
+
+
+### Bug Fixes
+
+* **card:** keep controls visible during horizontal scrolling ([d894c21](https://github.com/treiners/ha_family_calendar/commit/d894c214545a317c27f00daf8b27dabe2d2dcd1e))
+
 ## [0.2.1](https://github.com/treiners/ha_family_calendar/compare/v0.2.0...v0.2.1) (2026-12-04)
 
 
