@@ -4,17 +4,18 @@
 
 Set during setup and editable later via **Configure** on the integration.
 
-| Option                | Description                                                    |
-| --------------------- | -------------------------------------------------------------- |
-| Calendars             | The `calendar` entities to display                             |
-| Name / Color          | Per calendar: display name and event color                     |
-| Text color            | Per calendar: text on filled events, banners and all-day chips |
-| Default view          | Day, 3 days, week or month                                     |
-| Default layout        | Condensed or timeline                                          |
-| Start hour / End hour | Visible hours in the timeline layout                           |
-| Hour height           | Pixel height of one hour in the timeline layout                |
-| Theme                 | System, light or dark                                          |
-| Light / dark colors   | Day, today and card background colors for each palette         |
+| Option                | Description                                                        |
+| --------------------- | ------------------------------------------------------------------ |
+| Calendars             | The `calendar` entities to display                                 |
+| Name / Color          | Per calendar: display name and event color                         |
+| Text color            | Per calendar: text on filled events, banners and all-day chips     |
+| Home Assistant person | Optional profile photo for the calendar's filter and errand button |
+| Default view          | Day, 3 days, week or month                                         |
+| Default layout        | Condensed or timeline                                              |
+| Start hour / End hour | Visible hours in the timeline layout                               |
+| Hour height           | Pixel height of one hour in the timeline layout                    |
+| Theme                 | System, light or dark                                              |
+| Light / dark colors   | Day, today and card background colors for each palette             |
 
 The integration exposes one sensor, `sensor.family_calendar_configuration`. The card reads its settings from it. There is an automatic fallback and option to have an explicit reference in the YAML code of the card: config_entity: sensor.family_calendar.
 
@@ -28,30 +29,34 @@ config_entity: sensor.family_calendar.
 
 The last line is optional.
 
-| Key             | Description                                                           |
-| --------------- | --------------------------------------------------------------------- |
-| `instance`      | Required. Unique name for this card                                   |
-| `days`          | Fixed number of days to show, instead of the view selector            |
-| `view`          | `day`, `three_day`, `week` or `month`                                 |
-| `first_day`     | First day in week view: `current_day` (default), `sunday` or `monday` |
-| `layout`        | `condensed` or `timeline`                                             |
-| `multi_day`     | `banners` or `segments`                                               |
-| `event_style`   | `bar` or `filled`                                                     |
-| `start_hour`    | First visible hour in the timeline layout                             |
-| `end_hour`      | Last visible hour in the timeline layout                              |
-| `hour_height`   | Pixel height of one hour                                              |
-| `theme`         | `system`, `light` or `dark`                                           |
-| `button_size`   | Family calendar filter buttons: `normal` or `large`                   |
-| `icon_keywords` | Extra or overriding keyword → icon mappings                           |
-| `day_markers`   | Keyword-based markers shown in the day header                         |
-| `config_entity` | Alternative configuration sensor entity                               |
+| Key               | Description                                                           |
+| ----------------- | --------------------------------------------------------------------- |
+| `instance`        | Required. Unique name for this card                                   |
+| `days`            | Fixed number of days to show, instead of the view selector            |
+| `view`            | `day`, `three_day`, `week` or `month`                                 |
+| `first_day`       | First day in week view: `current_day` (default), `sunday` or `monday` |
+| `layout`          | `condensed` or `timeline`                                             |
+| `multi_day`       | `banners` or `segments`                                               |
+| `event_style`     | `bar` or `filled`                                                     |
+| `start_hour`      | First visible hour in the timeline layout                             |
+| `end_hour`        | Last visible hour in the timeline layout                              |
+| `hour_height`     | Pixel height of one hour                                              |
+| `event_font_size` | Event title and time size in pixels, from 12 to 20 (default 14)       |
+| `theme`           | `system`, `light` or `dark`                                           |
+| `button_size`     | Family calendar filter buttons: `normal` or `large`                   |
+| `icon_keywords`   | Extra or overriding keyword → icon mappings                           |
+| `day_markers`     | Keyword-based markers shown in the day header                         |
+| `config_entity`   | Alternative configuration sensor entity                               |
 
 Setting `view`, `layout`, `multi_day`, `event_style`, `start_hour`, `end_hour`, `hour_height` or `theme` in YAML locks
 that choice: the matching toolbar control is hidden and the card ignores the saved browser preference.
 
 The visual card editor supports these options too. Leave an optional setting on its default to keep using integration
-defaults and saved browser preferences. Large family buttons have a minimum touch height of 44 pixels; the default is
-the existing normal size. In the day marker editor, enabling an empty custom list hides integration default markers.
+defaults and saved browser preferences. Event text defaults to 14 px and can be set from 12 to 20 px. Advanced
+stylesheets can override it with the `--fc-event-font-size` CSS custom property; external styles should set the
+property on the card rather than target internal selectors, which are isolated by the card's shadow root. Large family
+buttons have a minimum touch height of 44 pixels; the default is the existing normal size. In the day marker editor,
+enabling an empty custom list hides integration default markers.
 
 In the integration's **Configure** dialog, set the weekday text size and optional light and dark header backgrounds.
 These settings apply to day and week headers and the month weekday row. Leave a header colour unset to keep the
@@ -60,6 +65,8 @@ existing background.
 For `first_day: sunday` or `first_day: monday`, week view starts on that day in the week containing today or the
 date chosen in the date picker. The arrows move by whole weeks. The month grid starts on the same weekday; with
 `current_day`, it keeps its existing Monday start. Day, 3-day and fixed-length views still start on the chosen date.
+Day/date headings stay pinned while scrolling vertically. All-day events are separated from timed events with a
+divider and spacing; month-view all-day entries also show a calendar icon.
 
 ### Event visibility
 

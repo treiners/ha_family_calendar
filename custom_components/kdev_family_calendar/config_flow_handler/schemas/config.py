@@ -8,6 +8,7 @@ import voluptuous as vol
 from custom_components.kdev_family_calendar.const import (
     CONF_CALENDAR_COLOR,
     CONF_CALENDAR_NAME,
+    CONF_CALENDAR_PERSON_ENTITY,
     CONF_CALENDAR_TEXT_COLOR,
     CONF_CALENDAR_TO_EDIT,
     CONF_CALENDARS,
@@ -42,8 +43,18 @@ def get_user_schema() -> vol.Schema:
     )
 
 
-def get_calendar_settings_schema(name: str, color: str, text_color: str) -> vol.Schema:
-    """Build one calendar's display-name and color form."""
+def get_calendar_settings_schema(
+    name: str,
+    color: str,
+    text_color: str,
+    person_entity: str = "",
+) -> vol.Schema:
+    """Build one calendar's display and optional profile form."""
+    person_entity_field = (
+        vol.Optional(CONF_CALENDAR_PERSON_ENTITY, description={"suggested_value": person_entity})
+        if person_entity
+        else vol.Optional(CONF_CALENDAR_PERSON_ENTITY)
+    )
     return vol.Schema(
         {
             vol.Required(CONF_CALENDAR_NAME, default=name): selector.TextSelector(
@@ -55,6 +66,7 @@ def get_calendar_settings_schema(name: str, color: str, text_color: str) -> vol.
             vol.Required(CONF_CALENDAR_TEXT_COLOR, default=text_color): selector.TextSelector(
                 selector.TextSelectorConfig(type=selector.TextSelectorType.COLOR),
             ),
+            person_entity_field: selector.EntitySelector(selector.EntitySelectorConfig(domain="person")),
         },
     )
 

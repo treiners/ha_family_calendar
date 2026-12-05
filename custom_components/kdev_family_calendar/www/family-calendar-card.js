@@ -546,9 +546,15 @@ class FamilyCalendarCard extends HTMLElement {
     const dark = this._theme === "dark" || (this._theme === "system" && Boolean(this._hass.themes?.darkMode));
     const prefix = dark ? "dark_" : "light_";
     const card = this._root.querySelector("ha-card");
+    const eventFontSize = this._config.event_font_size;
+    if (Number.isInteger(eventFontSize) && eventFontSize >= 12 && eventFontSize <= 20) {
+      this.style?.setProperty("--fc-event-font-size-config", `${eventFontSize}px`);
+    } else {
+      this.style?.removeProperty("--fc-event-font-size-config");
+    }
     const weekdaySize = Number(this._settings.weekday_font_size);
     card.style.setProperty("--fc-weekday-size", `${Number.isFinite(weekdaySize) && weekdaySize >= 12 && weekdaySize <= 24 ? weekdaySize : 16}px`);
-    card.style.setProperty("--fc-header-background", this._settings[`${prefix}header_color`] || "transparent");
+    card.style.setProperty("--fc-header-background", this._settings[`${prefix}header_color`] || "var(--fc-paper)");
     card.style.setProperty("--fc-paper", this._settings[`${prefix}day_color`] || "var(--secondary-background-color)");
     card.style.setProperty("--fc-paper-today", this._settings[`${prefix}today_color`] || "var(--primary-color)");
     card.style.setProperty("--card-background-color", this._settings[`${prefix}card_color`] || "var(--card-background-color)");
@@ -1276,7 +1282,18 @@ class FamilyCalendarCard extends HTMLElement {
       entity: calendar.entity_id,
       person: calendar.name,
       color: calendar.color,
+      person_entity: calendar.person_entity,
     }));
+  }
+
+  _calendarAvatarHtml(calendar, fallbackIcon) {
+    const picture = calendar.person_entity
+      ? this._hass?.states?.[calendar.person_entity]?.attributes?.entity_picture
+      : null;
+    if (typeof picture !== "string" || !picture.trim()) return "";
+    const source = picture.trim();
+    if (!(source.startsWith("/") && !source.startsWith("//")) && !/^https?:\/\//i.test(source)) return "";
+    return `<span class="fc-toggle-avatar"><ha-icon class="fc-toggle-avatar-fallback" icon="${this._escapeAttr(fallbackIcon)}" aria-hidden="true"></ha-icon><img src="${this._escapeAttr(source)}" alt="" loading="lazy" decoding="async"></span>`;
   }
 
   _renderErrands() {
@@ -1322,14 +1339,16 @@ class FamilyCalendarCard extends HTMLElement {
       </div>` : ""}
       ${!state ? `<p>${this._errandsError ? "Waiting for errands to become available." : "Loading errands…"}</p>` : `
         <div class="fc-errand-toolbar">
-          <strong>${person ? `${this._escape(calendar?.name)} · ★ ${balance}` : "Family errands"}</strong>
-          ${this._errandsCanManage ? `${this._errandActionButton("people", "People", disabled)}
-          ${this._errandActionButton("library", "Library", disabled)}
-          ${this._errandActionButton("rewards", "Rewards", disabled)}` : ""}
-          ${person ? `${this._errandsCanManage ? `${this._errandActionButton("add", "Add errand", disabled)}
-            ${this._errandActionButton("manage", "Manage", disabled)}` : ""}
-            ${this._errandsCanAct ? this._errandActionButton("deduct", "Use stars", disabled) : ""}
-            ${this._errandsCanManage ? this._errandActionButton("history", "History", disabled) : ""}` : ""}
+          <strong class="fc-errand-toolbar-title">${person ? `${this._escape(calendar?.name)} · ★ ${balance}` : "Family errands"}</strong>
+          <div class="fc-errand-toolbar-actions">
+            ${this._errandsCanManage ? `${this._errandActionButton("people", "People", disabled)}
+            ${this._errandActionButton("library", "Library", disabled)}
+            ${this._errandActionButton("rewards", "Rewards", disabled)}` : ""}
+            ${person ? `${this._errandsCanManage ? `${this._errandActionButton("add", "Add errand", disabled)}
+              ${this._errandActionButton("manage", "Manage", disabled)}` : ""}
+              ${this._errandsCanAct ? this._errandActionButton("deduct", "Use stars", disabled) : ""}
+              ${this._errandsCanManage ? this._errandActionButton("history", "History", disabled) : ""}` : ""}
+          </div>
         </div>
         ${!person ? `<p>${this._errandsCanManage ? "Choose which calendars represent people using the People button." : "No family members are available for errands."}</p>` : `
           <p class="fc-errand-hint">${person.approval_required ? "Completed errands need confirmation." : "Stars are awarded immediately."}</p>
@@ -1774,12 +1793,14 @@ class FamilyCalendarCard extends HTMLElement {
         ? this._errandsState.transactions.filter((item) => item.person_id === person.id).reduce((sum, item) => sum + item.amount, 0)
         : null;
       const label = balance === null ? cal.person : `${cal.person}, ${balance} stars`;
+      const icon = person ? "mdi:account" : "mdi:calendar";
+      const avatar = this._calendarAvatarHtml(cal, icon);
       html += `
       <button class="fc-toggle ${!this._errandsView && isHidden ? "fc-toggle--off" : ""} ${this._errandsView && person?.id === this._errandsPerson ? "fc-toggle--selected" : ""} ${this._config.button_size === "large" ? "fc-toggle--large" : ""}" data-entity="${this._escapeAttr(cal.entity)}" style="--fc-toggle-color:${this._escapeAttr(cal.color)}"
         aria-label="${this._escapeAttr(label)}" title="${this._escapeAttr(label)}"
         aria-pressed="${this._errandsView ? person?.id === this._errandsPerson : !isHidden}">
-          <span class="fc-toggle-dot"></span>
-          <ha-icon class="fc-toggle-person-icon" icon="${person ? "mdi:account" : "mdi:calendar"}" aria-hidden="true"></ha-icon>
+          ${avatar || '<span class="fc-toggle-dot"></span>'}
+          ${avatar ? "" : `<ha-icon class="fc-toggle-person-icon" icon="${icon}" aria-hidden="true"></ha-icon>`}
           <span class="fc-toggle-label">${this._escape(cal.person)}</span>
           ${balance === null ? "" : `<span class="fc-toggle-balance" aria-label="${balance} stars">★ ${balance}</span>`}
         </button>
@@ -1787,6 +1808,11 @@ class FamilyCalendarCard extends HTMLElement {
       i += 1;
     }
     toggleEl.innerHTML = html;
+    toggleEl.querySelectorAll(".fc-toggle-avatar img").forEach((image) => {
+      const markLoaded = () => image.parentElement?.classList.add("fc-toggle-avatar--loaded");
+      image.addEventListener("load", markLoaded, { once: true });
+      if (image.complete && image.naturalWidth > 0) markLoaded();
+    });
     const btns = toggleEl.querySelectorAll(".fc-toggle");
     btns.forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -2053,16 +2079,13 @@ class FamilyCalendarCard extends HTMLElement {
       const weekday = dateObj.toLocaleDateString([], { weekday: "short" });
       const dayNum = dateObj.getDate();
 
-      let eventsHtml = "";
       const visible = this._visibleEvents(day.events);
       const { markers, remaining } = this._extractDayMarkers(visible);
-      let j = 0;
-      while (j < remaining.length) {
-        const ev = remaining[j];
+      const renderEvent = (ev) => {
         const idx = day.events.indexOf(ev);
         const timeLabel = ev.all_day ? "All day" : this._formatTime(ev.start, false);
-        eventsHtml += `
-          <div class="fc-event ${this._eventStyle === "filled" ? "fc-ev-filled" : ""}" style="${this._eventStyleAttr(ev)}" data-day="${i}" data-idx="${idx}">
+        return `
+          <div class="fc-event ${ev.all_day ? "fc-event--all-day" : ""} ${this._eventStyle === "filled" ? "fc-ev-filled" : ""}" style="${this._eventStyleAttr(ev)}" data-day="${i}" data-idx="${idx}">
             <ha-icon icon="${ev.icon}" class="fc-event-icon"></ha-icon>
             <div class="fc-event-text">
               <div class="fc-event-title">${this._escape(ev.summary)}</div>
@@ -2070,8 +2093,17 @@ class FamilyCalendarCard extends HTMLElement {
             </div>
           </div>
         `;
-        j += 1;
-      }
+      };
+      const allDayEvents = remaining.filter((ev) => ev.all_day);
+      const timedEvents = remaining.filter((ev) => !ev.all_day);
+      const eventsHtml = [
+        allDayEvents.length
+          ? `<div class="fc-event-group fc-event-group--all-day">${allDayEvents.map(renderEvent).join("")}</div>`
+          : "",
+        timedEvents.length
+          ? `<div class="fc-event-group fc-event-group--timed">${timedEvents.map(renderEvent).join("")}</div>`
+          : "",
+      ].join("");
 
       html += `
         <div class="fc-day ${isToday ? "fc-today" : ""}">
@@ -2114,7 +2146,7 @@ class FamilyCalendarCard extends HTMLElement {
     // gutter spacer), or the timeline below shifts per-column whenever a
     // day has more/fewer all-day events than its neighbours.
     const HEADER_HEIGHT = 40; // px, day-header block (weekday + date)
-    const CHIP_ROW_HEIGHT = 22; // px, per all-day chip including gap
+    const CHIP_ROW_HEIGHT = 28;
     const bannerMode = this._multiDay === "banners";
     const isBannerEvent = (ev) => bannerMode && this._isMultiDay(ev);
     let maxAllDayCount = 0;
@@ -2146,7 +2178,7 @@ class FamilyCalendarCard extends HTMLElement {
     const bannerLanes = laneEnds.length;
     const bannerHeight = bannerLanes * CHIP_ROW_HEIGHT;
     const chipsHeight = maxAllDayCount * CHIP_ROW_HEIGHT;
-    const alldayRowHeight = bannerHeight + chipsHeight > 0 ? bannerHeight + chipsHeight : 6;
+    const alldayRowHeight = bannerHeight + chipsHeight > 0 ? bannerHeight + chipsHeight + 9 : 10;
     const spacerHeight = HEADER_HEIGHT + alldayRowHeight;
 
     // Shared hour gutter down the left side.
@@ -2353,7 +2385,9 @@ class FamilyCalendarCard extends HTMLElement {
       const dateObj = new Date(day.date + "T00:00:00");
       const isToday = day.date === todayStr;
       const dayNum = dateObj.getDate();
-      const visible = this._visibleEvents(day.events);
+      const visible = this._visibleEvents(day.events)
+        .slice()
+        .sort((first, second) => Number(second.all_day) - Number(first.all_day));
       const maxShown = 3;
       const shown = visible.slice(0, maxShown);
       const extra = visible.length - shown.length;
@@ -2363,8 +2397,9 @@ class FamilyCalendarCard extends HTMLElement {
       while (j < shown.length) {
         const ev = shown[j];
         chipsHtml += `
-          <div class="fc-month-chip">
+          <div class="fc-month-chip ${ev.all_day ? "fc-month-chip--all-day" : ""}">
             <span class="fc-month-chip-dot" style="background:${ev.color}"></span>
+            ${ev.all_day ? '<ha-icon class="fc-month-all-day-icon" icon="mdi:calendar"></ha-icon>' : ""}
             <span class="fc-month-chip-title">${this._escape(ev.summary)}</span>
             ${this._eventPeopleHtml(ev)}
           </div>
@@ -2441,12 +2476,13 @@ FamilyCalendarCard.styles = `
     font: inherit;
   }
   .fc-errands button:disabled { opacity: 0.5; cursor: not-allowed; }
-  .fc-errand-toolbar, .fc-errand-actions {
+  .fc-errand-toolbar, .fc-errand-toolbar-actions, .fc-errand-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
   }
+  .fc-errand-toolbar { align-items: flex-start; }
   .fc-errand-icon-action {
     display: inline-flex;
     align-items: center;
@@ -2454,7 +2490,7 @@ FamilyCalendarCard.styles = `
     gap: 6px;
   }
   .fc-errand-icon-action ha-icon { --mdc-icon-size: 20px; }
-  .fc-errand-toolbar strong { flex: 1; min-width: 150px; }
+  .fc-errand-toolbar-title { flex: 1; min-width: 150px; }
   .fc-errand-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
@@ -2720,6 +2756,30 @@ FamilyCalendarCard.styles = `
     background: var(--fc-toggle-color, #999);
     flex-shrink: 0;
   }
+  .fc-toggle-avatar {
+    position: relative;
+    display: inline-flex;
+    width: 28px;
+    height: 28px;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    border: 2px solid var(--fc-toggle-color, #999);
+    border-radius: 50%;
+    overflow: hidden;
+    flex-shrink: 0;
+  }
+  .fc-toggle-avatar-fallback { --mdc-icon-size: 16px; color: var(--fc-toggle-color, #999); }
+  .fc-toggle-avatar img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+  }
+  .fc-toggle-avatar--loaded .fc-toggle-avatar-fallback { opacity: 0; }
+  .fc-toggle-avatar--loaded img { opacity: 1; }
   .fc-toggle-person-icon { display: none; --mdc-icon-size: 20px; color: var(--fc-toggle-color, #999); }
   .fc-toggle--large {
     min-height: 44px;
@@ -2749,7 +2809,21 @@ FamilyCalendarCard.styles = `
     .fc-toggle-person-icon { display: block; }
     .fc-errand-icon-action { width: 44px; min-width: 44px; padding: 8px; }
     .fc-errand-icon-action ha-icon { --mdc-icon-size: 22px; }
-    .fc-errand-toolbar strong { min-width: 0; }
+    .fc-errand-toolbar {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      align-items: start;
+    }
+    .fc-errand-toolbar-title {
+      grid-column: 1;
+      grid-row: 1;
+      min-width: 0;
+    }
+    .fc-errand-toolbar-actions {
+      grid-column: 1;
+      grid-row: 2;
+      justify-content: flex-start;
+    }
   }
   .fc-footer {
     text-align: right;
@@ -2773,11 +2847,14 @@ FamilyCalendarCard.styles = `
     gap: 4px;
   }
   .fc-month-weekday-label {
+    position: sticky;
+    top: 0;
+    z-index: 4;
     text-align: center;
     font-size: var(--fc-weekday-size, 16px);
     font-weight: 600;
     color: var(--fc-ink-soft);
-    background: var(--fc-header-background, transparent);
+    background: var(--fc-header-background, var(--fc-paper));
     padding: 2px 0 4px;
   }
   .fc-month-cell {
@@ -2811,10 +2888,11 @@ FamilyCalendarCard.styles = `
     display: flex;
     align-items: center;
     gap: 4px;
-    font-size: 0.68em;
+    font-size: clamp(12px, var(--fc-event-font-size, var(--fc-event-font-size-config, 14px)), 20px);
     color: var(--fc-ink);
     overflow: hidden;
   }
+  .fc-month-all-day-icon { --mdc-icon-size: 12px; flex-shrink: 0; }
   .fc-month-chip-dot {
     width: 6px;
     height: 6px;
@@ -2866,12 +2944,15 @@ FamilyCalendarCard.styles = `
     box-sizing: border-box;
   }
   .fc-day-header {
+    position: sticky;
+    top: 0;
+    z-index: 4;
     display: flex;
     align-items: baseline;
     justify-content: space-between;
     padding: 2px 4px 6px 4px;
     border-bottom: 1px solid var(--fc-hairline);
-    background: var(--fc-header-background, transparent);
+    background: var(--fc-header-background, var(--fc-paper));
   }
   .fc-day-header-left {
     display: flex;
@@ -2915,6 +2996,16 @@ FamilyCalendarCard.styles = `
     flex-direction: column;
     gap: 5px;
   }
+  .fc-event-group {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .fc-event-group--timed {
+    margin-top: 5px;
+    padding-top: 8px;
+    border-top: 1px solid var(--fc-hairline);
+  }
   .fc-empty {
     font-size: 0.8em;
     color: var(--fc-ink-soft);
@@ -2949,14 +3040,18 @@ FamilyCalendarCard.styles = `
     margin-top: 1px;
     flex-shrink: 0;
   }
+  .fc-event-text {
+    min-width: 0;
+    font-size: clamp(12px, var(--fc-event-font-size, var(--fc-event-font-size-config, 14px)), 20px);
+  }
   .fc-event-title {
-    font-size: 0.85em;
+    font-size: 1em;
     font-weight: 600;
     color: var(--fc-ink);
     line-height: 1.25;
   }
   .fc-event-time {
-    font-size: 0.72em;
+    font-size: 0.85em;
     color: var(--fc-ink-soft);
   }
 
@@ -3194,19 +3289,20 @@ FamilyCalendarCard.styles = `
     flex-direction: column;
     gap: 0;
     overflow: hidden;
-    margin-bottom: 4px;
+    border-bottom: 1px solid var(--fc-hairline);
   }
   .fc-allday-chip {
     flex: none;
     box-sizing: border-box;
-    height: 20px;
+    height: 26px;
     margin-bottom: 2px;
     display: flex;
     align-items: center;
     gap: 4px;
     border-radius: 3px;
     padding: 2px 5px;
-    font-size: 0.72em;
+    font-size: clamp(12px, var(--fc-event-font-size, var(--fc-event-font-size-config, 14px)), 20px);
+    line-height: 1;
     font-weight: 600;
     color: #000;
     cursor: pointer;
@@ -3221,12 +3317,13 @@ FamilyCalendarCard.styles = `
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 19px;
+    height: 26px;
     margin: 0 4px;
     box-sizing: border-box;
     border-radius: 3px;
     padding: 0 6px;
-    font-size: 0.72em;
+    font-size: clamp(12px, var(--fc-event-font-size, var(--fc-event-font-size-config, 14px)), 20px);
+    line-height: 1;
     font-weight: 600;
     color: #000;
     white-space: nowrap;
@@ -3306,14 +3403,17 @@ FamilyCalendarCard.styles = `
     opacity: 0.35;
   }
   .fc-tl-event-title {
-    font-size: 0.72em;
+    font-size: 1em;
     font-weight: 600;
     color: var(--fc-ink);
     line-height: 1.2;
   }
   .fc-tl-event-time {
-    font-size: 0.64em;
+    font-size: 0.9em;
     color: var(--fc-ink-soft);
+  }
+  .fc-tl-event {
+    font-size: clamp(12px, var(--fc-event-font-size, var(--fc-event-font-size-config, 14px)), 20px);
   }
   .fc-now-line {
     position: absolute;
@@ -3713,6 +3813,14 @@ class FamilyCalendarCardEditor extends HTMLElement {
     this._numberField(general, "Timeline start hour", "start_hour", null);
     this._numberField(general, "Timeline end hour", "end_hour", null);
     this._numberField(general, "Timeline hour height (pixels)", "hour_height", null);
+    this._numberField(
+      general,
+      "Event text size (px)",
+      "event_font_size",
+      12,
+      "Applies to event titles and times. Leave empty to use 14 px or a CSS variable override.",
+      20
+    );
     this._numberField(
       general,
       "Errand tile width (px)",

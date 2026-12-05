@@ -7,6 +7,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, MockUs
 from custom_components.kdev_family_calendar.const import (
     CONF_CALENDAR_COLOR,
     CONF_CALENDAR_NAME,
+    CONF_CALENDAR_PERSON_ENTITY,
     CONF_CALENDAR_SETTINGS,
     CONF_CALENDAR_TEXT_COLOR,
     CONF_CALENDAR_TO_EDIT,
@@ -52,6 +53,7 @@ async def test_setup_flow_collects_calendar_settings(hass: HomeAssistant) -> Non
         {
             CONF_CALENDAR_NAME: "Home",
             CONF_CALENDAR_COLOR: "#123456",
+            CONF_CALENDAR_PERSON_ENTITY: "person.parent",
         },
     )
     assert result["type"] == "menu"
@@ -71,11 +73,13 @@ async def test_setup_flow_collects_calendar_settings(hass: HomeAssistant) -> Non
         CONF_CALENDAR_NAME: "Home",
         CONF_CALENDAR_COLOR: "#123456",
         CONF_CALENDAR_TEXT_COLOR: "#000000",
+        CONF_CALENDAR_PERSON_ENTITY: "person.parent",
     }
     assert result["options"][CONF_CALENDAR_SETTINGS]["calendar.other_calendar"] == {
         CONF_CALENDAR_NAME: "Other Calendar",
         CONF_CALENDAR_COLOR: "#309bbf",
         CONF_CALENDAR_TEXT_COLOR: "#000000",
+        CONF_CALENDAR_PERSON_ENTITY: "",
     }
 
 
@@ -157,6 +161,7 @@ async def test_options_flow_updates_calendar_settings(
         {
             CONF_CALENDAR_NAME: "Updated",
             CONF_CALENDAR_COLOR: "#654321",
+            CONF_CALENDAR_PERSON_ENTITY: "person.parent",
         },
     )
 
@@ -170,6 +175,7 @@ async def test_options_flow_updates_calendar_settings(
         CONF_CALENDAR_NAME: "Updated",
         CONF_CALENDAR_COLOR: "#654321",
         CONF_CALENDAR_TEXT_COLOR: "#000000",
+        CONF_CALENDAR_PERSON_ENTITY: "person.parent",
     }
     assert result["data"][CONF_DAY_MARKERS][0]["keyword"] == "redbin"
     assert result["data"][CONF_ERRAND_MANAGERS] == [user.id]
@@ -202,6 +208,7 @@ async def test_options_flow_can_keep_new_calendar_defaults(
         CONF_CALENDAR_NAME: "Other Calendar",
         CONF_CALENDAR_COLOR: "#309bbf",
         CONF_CALENDAR_TEXT_COLOR: "#000000",
+        CONF_CALENDAR_PERSON_ENTITY: "",
     }
 
 

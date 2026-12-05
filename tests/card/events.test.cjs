@@ -106,9 +106,40 @@ test("event assignments show colored, accessible participants in calendar layout
     start: "2025-01-01",
     end: "2025-01-02",
   });
+  card._days = [{ date: "2025-01-01", events: [normalized, allDay], in_month: true }];
+  card._renderCondensed();
+  assert.match(week.innerHTML, /fc-event-group--all-day/);
+  assert.match(week.innerHTML, /fc-event-group--timed/);
+  assert.ok(week.innerHTML.indexOf("fc-event-group--all-day") < week.innerHTML.indexOf("fc-event-group--timed"));
+
+  card._renderMonth();
+  assert.match(week.innerHTML, /fc-month-chip--all-day/);
+  assert.match(week.innerHTML, /fc-month-all-day-icon/);
+
   card._days = [{ date: "2025-01-01", events: [allDay], in_month: true }];
   card._renderSpaced();
   assert.match(week.innerHTML, /fc-allday-chip[\s\S]*fc-event-people/);
+  assert.match(card.constructor.styles, /\.fc-day-header \{[\s\S]*?position: sticky;/);
+  assert.match(card.constructor.styles, /\.fc-event-text \{[\s\S]*?--fc-event-font-size/);
+  assert.match(card.constructor.styles, /\.fc-allday-row \{[\s\S]*?border-bottom: 1px solid var\(--fc-hairline\)/);
+});
+
+test("event font size applies the YAML value without blocking stylesheet overrides", () => {
+  const { card } = setup();
+  const properties = new Map();
+  card._built = true;
+  card._config.event_font_size = 16;
+  card._settings = {};
+  card._theme = "light";
+  card.style = { setProperty: (key, value) => properties.set(key, value) };
+  card._root.querySelector = (selector) => selector === "ha-card"
+    ? { style: { setProperty: (key, value) => properties.set(key, value) } }
+    : null;
+
+  card._applyTheme();
+
+  assert.equal(properties.get("--fc-event-font-size-config"), "16px");
+  assert.match(card.constructor.styles, /var\(--fc-event-font-size, var\(--fc-event-font-size-config, 14px\)\)/);
 });
 
 test("event details list people and assignment controls respect permissions", () => {
@@ -155,6 +186,30 @@ test("event visibility follows assigned people and source calendar for unassigne
   assert.equal(card._visibleEvents([unassigned]).length, 0);
   card._hiddenList = ["calendar.alex"];
   assert.equal(card._visibleEvents([unassigned])[0], unassigned);
+});
+
+test("calendar profile photos are shown in filter buttons with a safe fallback", () => {
+  const { card } = setup();
+  const calendar = card._calendarList[0];
+  calendar.person_entity = "person.family";
+  card._hass.states["person.family"] = {
+    attributes: { entity_picture: "/api/image/serve/profile" },
+  };
+  const toggles = { innerHTML: "", querySelectorAll: () => [] };
+  const addButton = { disabled: false };
+  card._root.querySelector = (selector) => selector === "#fc-toggles"
+    ? toggles
+    : selector === "#fc-add-btn"
+      ? addButton
+      : null;
+  card._calendarFeatures = () => 0;
+  card._renderToggles();
+
+  assert.match(toggles.innerHTML, /fc-toggle-avatar/);
+  assert.match(toggles.innerHTML, /src="\/api\/image\/serve\/profile"/);
+  assert.equal(card._calendarAvatarHtml({ person_entity: "person.family" }, "mdi:calendar").includes("javascript:"), false);
+  card._hass.states["person.family"].attributes.entity_picture = "javascript:alert(1)";
+  assert.equal(card._calendarAvatarHtml({ person_entity: "person.family" }, "mdi:calendar"), "");
 });
 
 test("saving people uses the event series UID and current revision", async () => {

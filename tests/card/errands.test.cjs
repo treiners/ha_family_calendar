@@ -215,11 +215,33 @@ test("errand controls are icon-ready and fixed tile width remains an optional ca
   assert.match(card.constructor.styles, /@container \(max-width: 480px\)/);
   assert.match(card.constructor.styles, /\.fc-toggle-dot, \.fc-toggle-label, \.fc-toggle-balance, \.fc-action-label \{ display: none; \}/);
   assert.match(card.constructor.styles, /\.fc-errand-icon \{ --mdc-icon-size: 5\.5em; width: 5\.5em; height: 5\.5em;/);
+});
+
+test("the selected errand name and balance occupy their own row on narrow cards", () => {
+  const { card, controls } = setup();
+  card._errandsView = true;
+  card._errandsPerson = "p1";
+  card._errandsState = {
+    people: [{ id: "p1", calendar_entity: "calendar.family", approval_required: false }],
+    occurrences: [],
+    reward_requests: [],
+    transactions: [{ person_id: "p1", amount: 3 }],
+    assignments: [],
+  };
+  card._renderErrands();
+
+  const panel = controls.get("#fc-errands");
+  assert.match(panel.innerHTML, /class="fc-errand-toolbar-title">Family · ★ 3/);
+  assert.match(panel.innerHTML, /class="fc-errand-toolbar-actions"/);
+  assert.match(
+    card.constructor.styles,
+    /@container \(max-width: 480px\) \{[\s\S]*?\.fc-errand-toolbar-title \{[\s\S]*?grid-row: 1;[\s\S]*?\.fc-errand-toolbar-actions \{[\s\S]*?grid-row: 2;/
+  );
 
   card._calendarList = [{ entity_id: "calendar.family", name: "Family", color: "#123456" }];
   card._renderToggles();
   assert.match(controls.get("#fc-toggles").innerHTML, /icon="mdi:account"/);
-  assert.match(controls.get("#fc-toggles").innerHTML, /aria-label="Family, 0 stars"/);
+  assert.match(controls.get("#fc-toggles").innerHTML, /aria-label="Family, 3 stars"/);
 
   card._config.errand_tile_width = 280;
   card._renderErrands();
