@@ -5,6 +5,7 @@ from typing import Any
 from custom_components.kdev_family_calendar.const import (
     CONF_CALENDAR_COLOR,
     CONF_CALENDAR_NAME,
+    CONF_CALENDAR_PERSON_ENTITY,
     CONF_CALENDAR_SETTINGS,
     CONF_CALENDAR_TEXT_COLOR,
     CONF_CALENDAR_TO_EDIT,
@@ -61,6 +62,7 @@ class KdevFamilyCalendarConfigFlowHandler(config_entries.ConfigFlow, domain=DOMA
                     CONF_CALENDAR_NAME: self._calendar_name(entity_id),
                     CONF_CALENDAR_COLOR: DEFAULT_CALENDAR_COLORS[index % len(DEFAULT_CALENDAR_COLORS)],
                     CONF_CALENDAR_TEXT_COLOR: DEFAULT_CALENDAR_TEXT_COLOR,
+                    CONF_CALENDAR_PERSON_ENTITY: "",
                 }
                 for index, entity_id in enumerate(self._calendars)
             }
@@ -104,6 +106,7 @@ class KdevFamilyCalendarConfigFlowHandler(config_entries.ConfigFlow, domain=DOMA
                 or self._calendar_name(self._calendar_to_edit),
                 CONF_CALENDAR_COLOR: user_input[CONF_CALENDAR_COLOR],
                 CONF_CALENDAR_TEXT_COLOR: user_input[CONF_CALENDAR_TEXT_COLOR],
+                CONF_CALENDAR_PERSON_ENTITY: user_input.get(CONF_CALENDAR_PERSON_ENTITY, ""),
             }
             return await self.async_step_calendar_settings_menu()
 
@@ -115,6 +118,7 @@ class KdevFamilyCalendarConfigFlowHandler(config_entries.ConfigFlow, domain=DOMA
                 existing[CONF_CALENDAR_NAME],
                 existing[CONF_CALENDAR_COLOR],
                 existing[CONF_CALENDAR_TEXT_COLOR],
+                existing.get(CONF_CALENDAR_PERSON_ENTITY, ""),
             ),
             description_placeholders={"calendar": self._calendar_name(self._calendar_to_edit)},
         )

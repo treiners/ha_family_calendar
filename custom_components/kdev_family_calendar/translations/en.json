@@ -39,12 +39,14 @@
         "data": {
           "calendar_name": "Display name",
           "calendar_color": "Calendar color",
-          "calendar_text_color": "Text color"
+          "calendar_text_color": "Text color",
+          "person_entity": "Home Assistant person"
         },
         "data_description": {
           "calendar_name": "The name shown for this calendar in the card.",
           "calendar_color": "The background color used for events from this calendar.",
-          "calendar_text_color": "The text color used on filled events and banners from this calendar. Pick one that is readable on the calendar color."
+          "calendar_text_color": "The text color used on filled events and banners from this calendar. Pick one that is readable on the calendar color.",
+          "person_entity": "Choose the Home Assistant person whose profile photo should represent this calendar. Leave empty to use the calendar icon."
         }
       },
       "defaults": {
@@ -150,12 +152,14 @@
         "data": {
           "calendar_name": "Display name",
           "calendar_color": "Calendar color",
-          "calendar_text_color": "Text color"
+          "calendar_text_color": "Text color",
+          "person_entity": "Home Assistant person"
         },
         "data_description": {
           "calendar_name": "The name shown for this calendar in the card.",
           "calendar_color": "The background color used for events from this calendar.",
-          "calendar_text_color": "The text color used on filled events and banners from this calendar. Pick one that is readable on the calendar color."
+          "calendar_text_color": "The text color used on filled events and banners from this calendar. Pick one that is readable on the calendar color.",
+          "person_entity": "Choose the Home Assistant person whose profile photo should represent this calendar. Leave empty to use the calendar icon."
         }
       },
       "display_defaults": {

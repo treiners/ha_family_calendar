@@ -5,6 +5,7 @@ from typing import Any
 from custom_components.kdev_family_calendar.const import (
     CONF_CALENDAR_COLOR,
     CONF_CALENDAR_NAME,
+    CONF_CALENDAR_PERSON_ENTITY,
     CONF_CALENDAR_SETTINGS,
     CONF_CALENDAR_TEXT_COLOR,
     CONF_CALENDARS,
@@ -56,6 +57,7 @@ class KdevFamilyCalendarConfigurationSensor(SensorEntity, KdevFamilyCalendarEnti
                     CONF_CALENDAR_TEXT_COLOR,
                     DEFAULT_CALENDAR_TEXT_COLOR,
                 ),
+                "person_entity": calendar_settings.get(entity_id, {}).get(CONF_CALENDAR_PERSON_ENTITY, ""),
             }
             for index, entity_id in enumerate(options.get(CONF_CALENDARS, []))
         ]

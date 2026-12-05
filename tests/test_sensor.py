@@ -3,6 +3,8 @@
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.kdev_family_calendar.const import (
+    CONF_CALENDAR_PERSON_ENTITY,
+    CONF_CALENDAR_SETTINGS,
     CONF_DARK_HEADER_COLOR,
     CONF_LIGHT_HEADER_COLOR,
     CONF_WEEKDAY_FONT_SIZE,
@@ -34,10 +36,32 @@ async def test_sensor_exposes_calendar_settings(
             "name": "Home",
             "color": "#eda6b5",
             "text_color": "#000000",
+            "person_entity": "",
         },
     ]
     assert state.attributes["defaults"]["view"] == "week"
     assert state.attributes["defaults"]["layout"] == "condensed"
+
+
+async def test_sensor_exposes_calendar_person_entity(hass: HomeAssistant, config_entry: MockConfigEntry) -> None:
+    """The sensor exposes the optional profile entity configured for each calendar."""
+    calendar_settings = {
+        entity_id: dict(settings) for entity_id, settings in config_entry.options[CONF_CALENDAR_SETTINGS].items()
+    }
+    calendar_settings["calendar.mock_calendar"][CONF_CALENDAR_PERSON_ENTITY] = "person.parent"
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(
+        config_entry,
+        options={**config_entry.options, CONF_CALENDAR_SETTINGS: calendar_settings},
+    )
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity_id = er.async_get(hass).async_get_entity_id("sensor", DOMAIN, f"{config_entry.entry_id}_configuration")
+    assert entity_id is not None
+    state = hass.states.get(entity_id)
+    assert state is not None
+    assert state.attributes["calendars"][0]["person_entity"] == "person.parent"
 
 
 async def test_old_entry_gets_header_defaults_without_migration(

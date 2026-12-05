@@ -141,5 +141,5 @@ test("header appearance uses selected theme and falls back for older settings", 
   card._settings = {};
   card._applyTheme();
   assert.equal(properties.get("--fc-weekday-size"), "16px");
-  assert.equal(properties.get("--fc-header-background"), "transparent");
+  assert.equal(properties.get("--fc-header-background"), "var(--fc-paper)");
 });
